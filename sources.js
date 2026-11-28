@@ -24,5 +24,6 @@ export const sources = {
   'herencia-check':['Código Civil y Comercial · texto actualizado','https://www.argentina.gob.ar/normativa/nacional/ley-26994-235975/actualizacion'],
   'seguro-check':['SSN · Reclamos','https://www.argentina.gob.ar/servicio/realizar-un-reclamo-ante-la-superintendencia-de-seguros-de-la-nacion'],
   'envio-reclamo':['ENACOM · Reclamos postales','https://www.enacom.gob.ar/problemas-con-el-servicio/reclamo_postales_p712'],
+  'propiedad-cordoba':['IDECOR · Mapas Córdoba (catastro provincial)','https://www.mapascordoba.gob.ar/'],
   'consumo-defensa':['Defensa del Consumidor · Canal de reclamos','https://www.argentina.gob.ar/servicio/iniciar-un-reclamo-ante-defensa-del-consumidor']
 };

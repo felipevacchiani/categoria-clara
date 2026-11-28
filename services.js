@@ -5,6 +5,7 @@ import {alquilerFields,evaluateAlquiler,alquilerTeaser} from './alquiler.js';
 import {exteriorFields,evaluateExterior} from './exterior.js';
 import {gananciasFields,evaluateGanancias,gananciasTeaser} from './ganancias.js';
 import {seguimientoFields,evaluateSeguimiento,seguimientoTeaser} from './seguimiento.js';
+import {propiedadFields,evaluatePropiedad,propiedadTeaser} from './propiedad.js';
 import {choice,CONSUMO,ENVIO,VUELO,internacionalField,consumoEngine,envioEngine,vueloEngine} from './reclamos.js';
 const number = (key, label) => ({ key, label, type: 'number' });
 const field = (key, label) => ({ key, label, type: 'text' });
@@ -105,7 +106,9 @@ const entries = [
  envioEngine,'Revisión jurídica del encuadre por tipo de caso antes de vender. Presentación y seguimiento ante la autoridad fuera de alcance.',true,'2.0.0'],
 ['consumo-defensa','ConsumoDefensa',4,'Armá un reclamo formal a una empresa según tu caso, con normativa de referencia, pruebas y plazos.',
  [choice('tipo','¿Qué pasó?',CONSUMO),field('empresa','Empresa'),date('fecha','Fecha de contratación o compra'),list('hechos','Qué pasó, en orden y sin datos personales'),field('pedido','Qué solución solicitás'),date('envio','Fecha en que vas a enviar el reclamo'),number('plazo','Días que le das para responder (1 a 30)')],
- consumoEngine,'Revisión jurídica del encuadre por tipo de caso antes de vender. Presentación y seguimiento ante la autoridad fuera de alcance.',true,'2.0.0']
+ consumoEngine,'Revisión jurídica del encuadre por tipo de caso antes de vender. Presentación y seguimiento ante la autoridad fuera de alcance.',true,'2.0.0'],
+['propiedad-cordoba','Informe de propiedad',4,'Ficha catastral, valuación fiscal y zonificación de una propiedad de Córdoba con la cuenta de Rentas o la nomenclatura.',
+ propiedadFields(),x=>evaluatePropiedad(x),'Confirmar con IDECOR el uso de sus servicios WFS en un producto pago.',true,'1.0.0']
 ];
 export const services = entries.map(([slug,name,g,description,fields,engine,blocker,sellable=false,version='1.0.0']) => ({slug,name,category:group[g],description,fields,engine,blocker,sellable,version}));
 export const getService = slug => services.find(service => service.slug===slug);
@@ -133,4 +136,5 @@ getService('creditocheck').teaser = creditoTeaser;
 getService('alquiler-claro').teaser = alquilerTeaser;
 getService('ganancias-claro').teaser = gananciasTeaser;
 getService('mi-facturacion').teaser = seguimientoTeaser;
-export const listed = ['monotributocheck','liquidacion-final','aguinaldo','creditocheck','alquiler-claro','compras-exterior','ganancias-claro','mi-facturacion'].map(getService);
+getService('propiedad-cordoba').teaser = propiedadTeaser;
+export const listed = ['monotributocheck','liquidacion-final','aguinaldo','creditocheck','alquiler-claro','compras-exterior','ganancias-claro','mi-facturacion','propiedad-cordoba'].map(getService);

@@ -324,7 +324,6 @@ function purge() {
     sql('DELETE FROM reports WHERE order_id=?',id);
     sql('UPDATE orders SET result=?, purged_at=? WHERE id=?',seal(JSON.stringify({title:'',lines:[]})),time(),id);
   });
-  sql('DELETE FROM waitlist WHERE created<?',cutoff);
   return old.length;
 }
 const CATALOGS={'consumo-defensa':CONSUMO,'envio-reclamo':ENVIO,'vuelo-reclamo':VUELO};
@@ -729,7 +728,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const groups=shown().map(sv=>[sv,list.filter(c=>c.service===sv.slug)]).filter(([,g])=>g.length);
     return show('Guías prácticas',`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › <span>Guías</span></nav><div class="svc-head"><h1>Guías prácticas</h1><p class="lead">Monotributo, sueldo y despido, alquileres, préstamos, Ganancias y compras al exterior, explicados sin vueltas y con datos oficiales.</p></div>${groups.map(([sv,g])=>`<section class="block"><h2>${esc(pitch[sv.slug].title)}</h2><div class="guide-grid">${g.map(c=>`<a class="card guide-card" href="${caseUrl(c)}"><h3>${esc(c.title)}</h3><p>${esc(c.description||c.intro)}</p><span>Leer guía →</span></a>`).join('')}</div></section>`).join('')}`,{canonical:'/guias',description:'Guías prácticas para Argentina: Monotributo, aguinaldo, liquidación final, aumento de alquiler, costo de préstamos, Ganancias y compras al exterior.',jsonld:[crumbsLd([['Inicio','/'],['Guías','/guias']]),{'@context':'https://schema.org','@type':'ItemList',itemListElement:list.map((c,i)=>({'@type':'ListItem',position:i+1,url:origin+caseUrl(c),name:c.title}))}]});
   }
-  if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/mi-facturacion','0.5'],['/informe-de-solvencia','0.6']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
+  if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/mi-facturacion','0.5']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
   if(method==='GET'&&path==='/'){
     const main=getService(site.service)&&shown().includes(getService(site.service))?getService(site.service):shown()[0];
     const info=pitch[main.slug];
@@ -942,7 +941,6 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       <h2>Embudo por servicio y página de entrada</h2>${periodNav}${table(['Servicio','Entrada','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Visita → compra','Vista previa → compra'],funnel.map(r=>[esc(r.slug),esc(r.source==='ficha'?'Ficha del servicio':(c=>c?caseUrl(c):r.source)(cases.find(x=>x.path===r.source))),r.views,r.starts,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views),rate(r.purchases,r.previews)]))}
       <p class="muted small">Conteos de eventos: una persona puede generar varias visitas o vistas previas.</p>
       <h2>Eventos de conversión</h2>${table(['Servicio','Evento','Cantidad'],metrics.map(r=>[esc(r.slug),esc(r.kind),r.quantity]))}
-      <h2>Lista de espera: informe de solvencia</h2>${(()=>{const w=all("SELECT role,price,COUNT(*) n FROM waitlist WHERE product='solvencia' AND internal=0 GROUP BY role,price ORDER BY n DESC");const last=all("SELECT email,role,price,channel,created FROM waitlist WHERE product='solvencia' AND internal=0 ORDER BY created DESC LIMIT 50");return `<p>${last.length?`${one("SELECT COUNT(*) n FROM waitlist WHERE product='solvencia' AND internal=0").n} anotados (sin internos).`:'Todavía no hay anotados.'}</p>`+table(['Uso','Pagaría','Personas'],w.map(r=>[esc(r.role),esc(r.price),esc(String(r.n))]))+table(['Correo','Uso','Pagaría','Canal','Fecha'],last.map(r=>[esc(r.email),esc(r.role),esc(r.price),esc(r.channel||'—'),esc(r.created.slice(0,16).replace('T',' '))]));})()}
       <h2>Solicitudes de arrepentimiento</h2>${table(['Código','Pedido','Correo','Contenido entregado','Estado','Acción'],requests.map(r=>[esc(r.id),esc(r.reference),esc(r.email),esc(r.accessed_at?.slice(0,16).replace('T',' ')||'No'),esc(r.status),r.status==='received'?post('/admin/arrepentimiento',`<input type="hidden" name="id" value="${esc(r.id)}">`+button('Marcar atendida')):'—']))}`);
   }
   if(method==='POST'&&path==='/admin/pedido/prueba'){
@@ -996,28 +994,6 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const {id}=await form(req);
     sql("UPDATE withdrawals SET status='handled' WHERE id=?",String(id));
     return redirect(res,'/admin');
-  }
-  // Validación del informe de solvencia propio: solo lista de espera, sin cobro ni datos fiscales.
-  if(path==='/informe-de-solvencia'){
-    const ROLES={inquilino:'Voy a alquilar',garante:'Soy garante',propietario:'Soy dueño o alquilo mi propiedad',inmobiliaria:'Trabajo en una inmobiliaria'};
-    const PRECIOS={no:'No pagaría',p5:'Hasta $5.000',p10:'Hasta $10.000',p15:'Más de $10.000'};
-    if(method==='POST'){
-      limit(req,'waitlist',10);
-      const {email,role,price:pr,consent}=await form(req);
-      const mail=String(email||'').trim().toLowerCase();
-      if(!mail||mail.length>254||!/^\S+@\S+\.\S+$/.test(mail)||!ROLES[role]||!PRECIOS[pr]||consent!=='1') fail(422,'Revisá el correo y completá las dos preguntas.');
-      const internal=internalNow()||(isInternalEmail(mail)?1:0);
-      sql('INSERT OR IGNORE INTO waitlist VALUES (?,?,?,?,?,?,?,?)',randomUUID(),'solvencia',mail,role,pr,channelNow(),internal,time());
-      event('waitlist','solvencia');
-      return show('Listo',`<div class="svc-head"><a href="/">Inicio</a><h1>Listo, te avisamos</h1><p class="lead">Cuando el informe esté disponible te escribimos a <b>${esc(mail)}</b>. Es un solo correo; no te sumamos a ningún newsletter.</p></div>`,{status:201,canonical:'/informe-de-solvencia'});
-    }
-    if(method==='GET'){
-      event('view_item','solvencia');
-      const radios=(name,opts)=>Object.entries(opts).map(([v,l])=>`<label class="consent"><input type="radio" name="${name}" value="${v}" required> ${esc(l)}</label>`).join('');
-      return show('Informe de solvencia para alquilar',`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">Próximamente</p><h1>Mostrale al dueño que sos buen inquilino</h1><p class="lead">Sacá tu propio informe de solvencia y compartilo con la inmobiliaria o el propietario. Tus datos públicos ordenados en una hoja, con un semáforo fácil de leer, para que te elijan a vos.</p></div>
-<div class="svc-grid"><section class="panel"><h2>Qué va a incluir</h2>${checks(['Tu situación en cada banco y en los últimos 24 meses (Central de Deudores del BCRA)','Tu condición fiscal y actividad (constancia de ARCA)','Un semáforo y una explicación en lenguaje simple','Un enlace para compartir que vence cuando vos quieras'])}<h3>Por qué lo pedís vos</h3><p>El informe lo genera la misma persona sobre sí misma. No vendemos informes de terceros: vos decidís a quién se lo mostrás.</p><p class="small muted">Para garantes también: el garante saca el suyo y lo comparte.</p></section>
-<aside class="panel aside" id="comprar"><h2>Avisame cuando esté</h2>${post('/informe-de-solvencia',`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><fieldset><legend>¿Para qué lo usarías?</legend>${radios('role',ROLES)}</fieldset><fieldset><legend>¿Cuánto pagarías por el informe?</legend>${radios('price',PRECIOS)}</fieldset><label class="consent"><input type="checkbox" name="consent" value="1" required> Acepto que usen mi correo solo para avisarme cuando esté disponible (<a href="/privacidad">privacidad</a>).</label>${button('Quiero el mío')}`)}<p class="small muted">No te pedimos CUIT ni datos fiscales ahora. Para darte de baja, escribí a soporte@categoriaclara.com.ar.</p></aside></div>`,{canonical:'/informe-de-solvencia',description:'Informe de solvencia para alquilar: sacá tu propio informe con tu situación en la Central de Deudores y tu condición fiscal, y compartilo con el propietario o la inmobiliaria.'});
-    }
   }
   if(path==='/arrepentimiento'){
     if(method==='GET') return show('Botón de arrepentimiento',`<h1>Botón de arrepentimiento</h1><p>Podés enviar tu solicitud sin iniciar sesión. Guardá el código de recepción.</p>${post(path,'<label>Referencia de pedido o comprobante<input name="reference" maxlength="100" required></label><label>Correo de contacto<input name="email" type="email" maxlength="254" required></label>'+button('Enviar solicitud'))}`);

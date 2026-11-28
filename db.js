@@ -25,7 +25,6 @@ export function openDatabase(path) {
   CREATE TABLE IF NOT EXISTS price_overrides(slug TEXT PRIMARY KEY,cents INTEGER NOT NULL,updated TEXT NOT NULL,by TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS coupons(code TEXT PRIMARY KEY,pct INTEGER NOT NULL,slug TEXT,max_uses INTEGER,used INTEGER NOT NULL DEFAULT 0,expires TEXT,active INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS admin_log(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,created TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS waitlist(id TEXT PRIMARY KEY,product TEXT NOT NULL,email TEXT NOT NULL,role TEXT NOT NULL,price TEXT NOT NULL,channel TEXT,internal INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,UNIQUE(product,email));
   `);
   const columns=db.prepare('PRAGMA table_info(orders)').all().map(column=>column.name);
   if(!columns.includes('accessed_at')) db.exec('ALTER TABLE orders ADD COLUMN accessed_at TEXT');

@@ -225,7 +225,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(markup,/href="\/servicios\/liquidacion-final"/);
   assert.match(markup,/href="\/servicios\/aguinaldo"[\s\S]*?|Gratis/);
   const sitemap=await (await get('/sitemap.xml')).text();
-  assert.equal(sitemap.match(/<loc>/g).length,47);
+  assert.equal(sitemap.match(/<loc>/g).length,48);
   assert.match(sitemap,/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   const guias=await (await get('/guias')).text(); assert.match(guias,/Guías prácticas/); assert.match(guias,/como-darse-de-alta-en-el-monotributo/); assert.match(guias,/"@type":"ItemList"/);
   const catPage=await (await get('/guias/categorias-monotributo-cuota-mensual')).text(); assert.match(catPage,/class="table cat-table"/); assert.match(catPage,/"@type":"Article"/); assert.match(catPage,/"@type":"BreadcrumbList"/); assert.match(catPage,/Otras guías de Monotributo/);
@@ -391,6 +391,18 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.equal((await hook('800')).status,200);
   assert.equal((await get(privatePath+'/pdf')).status,409);
   assert.equal((await send('/arrepentimiento',{reference:'ref',email:'cliente@example.test'})).status,201);
+
+  // Lista de espera del informe de solvencia: sin datos fiscales, deduplicada y visible en el panel
+  const solv=await (await get('/informe-de-solvencia')).text();
+  assert.match(solv,/Mostrale al dueño que sos buen inquilino/);
+  assert.doesNotMatch(solv,/name="cuit"/i);
+  assert.equal((await send('/informe-de-solvencia',{email:'inquilina@example.test',role:'inquilino',price:'p10'})).status,422); // sin consentimiento
+  assert.equal((await send('/informe-de-solvencia',{email:'inquilina@example.test',role:'otro',price:'p10',consent:'1'})).status,422);
+  assert.equal((await send('/informe-de-solvencia',{email:'Inquilina@example.test',role:'inquilino',price:'p10',consent:'1'})).status,201);
+  assert.equal((await send('/informe-de-solvencia',{email:'inquilina@example.test',role:'garante',price:'p5',consent:'1'})).status,201);
+  const espera=await (await get('/admin',admin)).text();
+  assert.match(espera,/1 anotados/);
+  assert.match(espera,/<td>inquilina@example\.test<\/td><td>inquilino<\/td><td>p10<\/td>/);
 
   // Precios y cupones desde el panel, con registro de cambios
   assert.equal((await send('/admin/precio',{slug:'monotributocheck',precio:'7.900'})).status,403);

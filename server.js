@@ -750,7 +750,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       limit(req,'service',50);
       const values=await form(req);
       let result;
-      try {result=evaluate(s,values);} catch(error){fail(422,error.message);}
+      try {result=await evaluate(s,values);} catch(error){fail(422,error.message);}
       const origen=sourceOf(values.origen);
       if(values.action!=='order') event('preview',s.slug,undefined,origen);
       if(values.action==='order'){

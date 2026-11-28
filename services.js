@@ -122,7 +122,9 @@ export function evaluate(service, values) {
     }
     return [key,value];
   }));
-  return {input,lines:service.engine(input)};
+  // Los informes que consultan fuentes externas devuelven una promesa: quien llama hace await.
+  const lines=service.engine(input);
+  return lines instanceof Promise?lines.then(l=>({input,lines:l})):{input,lines};
 }
 // Servicios visibles en el sitio. El resto queda oculto (404) hasta que esté listo para vender.
 getService('monotributocheck').teaser = monotributoTeaser;

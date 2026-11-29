@@ -351,7 +351,12 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.equal((await buy({email:'no-es-un-correo',email2:'no-es-un-correo'})).status,422);
   assert.equal((await buy({email:'admin@example.test',email2:'admin@example.test'})).status,409);
   assert.equal((await send('/servicios/consumo-defensa',{...formValues['consumo-defensa'],action:'order',consent:'local-v1',email:'a@example.test',email2:'a@example.test'})).status,404);
-  const order=await buy({email:'Cliente@Example.test',email2:'cliente@example.test'});
+  // Llega desde un anuncio de Google: el gclid queda en una cookie propia y se guarda con el pedido
+  const fromAd=await get('/terminos?gclid=Test_Gclid-1234567890');
+  const gclidCookie=fromAd.headers.getSetCookie().find(c=>c.startsWith('cc_gclid='));
+  assert.match(gclidCookie,/^cc_gclid=Test_Gclid-1234567890; Path=\/; Max-Age=7776000; SameSite=Lax(; Secure)?; HttpOnly/);
+  assert.ok(!(await get('/terminos?gclid=<script>')).headers.getSetCookie().some(c=>c.startsWith('cc_gclid=')));
+  const order=await send('/servicios/monotributocheck',{...mono,action:'order',consent:'local-v1',email:'Cliente@Example.test',email2:'cliente@example.test'},gclidCookie.split(';')[0]);
   assert.equal(order.status,303);
   assert.match(order.headers.get('location'),/^https:\/\/sandbox\.mercadopago/);
 
@@ -373,6 +378,15 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const report=await get(privatePath+'/pdf');
   assert.equal(report.headers.get('content-type'),'application/pdf');
   assert.match(Buffer.from(await report.arrayBuffer()).toString('latin1'),/^%PDF-1\.4/);
+  // Carga de conversiones para Google Ads: protegida por un token derivado de DATA_KEY
+  const {createHmac}=await import('node:crypto');
+  const feedToken=createHmac('sha256',Buffer.from('e'.repeat(64),'hex')).update('ads-conversions-feed').digest('hex').slice(0,32);
+  assert.equal((await get('/conversiones/'+'0'.repeat(32)+'.csv')).status,404);
+  const feed=await get(`/conversiones/${feedToken}.csv`);
+  assert.equal(feed.status,200);
+  const feedText=await feed.text();
+  assert.match(feedText,/^Parameters:TimeZone=-0300\nGoogle Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency\nTest_Gclid-1234567890,Compra de informe,\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d+\.\d{2},ARS\n$/);
+  assert.doesNotMatch(feedText,/example\.test/);
   const orderPage=await (await get(privatePath)).text();
   assert.match(orderPage,/Tu informe/);
   assert.doesNotMatch(orderPage,/data-autorefresh|Copiar nota/);

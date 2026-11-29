@@ -1,7 +1,7 @@
 import {TABLE as MONO_TABLE,RECATEGORIZACION} from './monotributo.js';
 import {createServer} from 'node:http';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual,createHmac,createCipheriv,createDecipheriv} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {promisify} from 'node:util';
@@ -76,6 +76,11 @@ const reqStore=new AsyncLocalStorage();
 const processSalt=randomBytes(32);
 const sessionSalt=()=>createHash('sha256').update(key||processSalt).update(new Date().toISOString().slice(0,10)).digest();
 const channelNow=()=>reqStore.getStore()?.channel||'directo';
+// Clic de Google Ads (gclid): cookie propia de 90 días, se guarda con la compra y se informa a Google Ads
+// solo con fecha e importe (sin correo ni datos del informe) para medir qué anuncios venden. Ver /privacidad.
+const GCLID=/^[A-Za-z0-9_-]{10,200}$/;
+const gclidNow=()=>reqStore.getStore()?.gclid||null;
+const adsFeedToken=()=>key?createHmac('sha256',key).update('ads-conversions-feed').digest('hex').slice(0,32):null;
 const CHANNELS=[[/(^|\.)google\./,'google'],[/(^|\.)bing\.com$/,'bing'],[/instagram\.com$/,'instagram'],[/(facebook\.com|fb\.com|fb\.me)$/,'facebook'],[/(chatgpt\.com|openai\.com)$/,'chatgpt'],[/duckduckgo\.com$/,'duckduckgo'],[/(t\.co|twitter\.com|x\.com)$/,'x'],[/linkedin\.com$/,'linkedin'],[/(wa\.me|whatsapp\.com)$/,'whatsapp']];
 function channelFor(req,url){
   const cookie=(req.headers.cookie||'').match(/(?:^|;\s*)cc_src=([a-z0-9_-]{1,30})/)?.[1];
@@ -319,6 +324,7 @@ async function mailLink(to,subject,text,url,id) {
 function purge() {
   if(!retention) return 0;
   const cutoff=new Date(Date.now()-retention*86400000).toISOString();
+  sql('UPDATE orders SET gclid=NULL WHERE gclid IS NOT NULL AND created<?',new Date(Date.now()-90*86400000).toISOString());
   const old=all('SELECT id FROM orders WHERE created<? AND purged_at IS NULL',cutoff);
   for(const {id} of old) atomic(db,()=>{
     sql('DELETE FROM reports WHERE order_id=?',id);
@@ -769,7 +775,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const document={title:'Categoría Clara · '+s.name,lines:resultLines(s,result.lines,id)};
         const internal=internalNow()||(isInternalEmail(email)?1:0);
         if(internal) reqStore.getStore().internal=true; // el inicio de pago de este pedido tampoco cuenta
-        sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal);
+        sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal,gclid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal,gclidNow());
         try {return redirect(res,await startCheckout(one('SELECT * FROM orders WHERE id=?',id),secret));}
         catch {return redirect(res,'/p/'+secret);}
       }
@@ -941,6 +947,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       <h2>Embudo por servicio y página de entrada</h2>${periodNav}${table(['Servicio','Entrada','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Visita → compra','Vista previa → compra'],funnel.map(r=>[esc(r.slug),esc(r.source==='ficha'?'Ficha del servicio':(c=>c?caseUrl(c):r.source)(cases.find(x=>x.path===r.source))),r.views,r.starts,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views),rate(r.purchases,r.previews)]))}
       <p class="muted small">Conteos de eventos: una persona puede generar varias visitas o vistas previas.</p>
       <h2>Eventos de conversión</h2>${table(['Servicio','Evento','Cantidad'],metrics.map(r=>[esc(r.slug),esc(r.kind),r.quantity]))}
+      <h2>Google Ads: conversiones</h2><p>${adsFeedToken()?`Carga programada en Google Ads (Objetivos → Conversiones → Cargas → Programar, origen HTTPS): <code>${esc(origin)}/conversiones/${esc(adsFeedToken())}.csv</code>. Ventas con clic de Google en los últimos 90 días: ${one("SELECT COUNT(*) n FROM orders WHERE gclid IS NOT NULL AND state='ready' AND mode=? AND internal=0 AND COALESCE(test,0)=0",mode).n}.`:'Requiere DATA_KEY.'}</p>
       <h2>Solicitudes de arrepentimiento</h2>${table(['Código','Pedido','Correo','Contenido entregado','Estado','Acción'],requests.map(r=>[esc(r.id),esc(r.reference),esc(r.email),esc(r.accessed_at?.slice(0,16).replace('T',' ')||'No'),esc(r.status),r.status==='received'?post('/admin/arrepentimiento',`<input type="hidden" name="id" value="${esc(r.id)}">`+button('Marcar atendida')):'—']))}`);
   }
   if(method==='POST'&&path==='/admin/pedido/prueba'){
@@ -994,6 +1001,17 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const {id}=await form(req);
     sql("UPDATE withdrawals SET status='handled' WHERE id=?",String(id));
     return redirect(res,'/admin');
+  }
+  // Carga programada de conversiones de Google Ads: ventas pagas (no internas, no de prueba, no devueltas) con gclid, últimos 90 días.
+  if(method==='GET'&&path.startsWith('/conversiones/')){
+    const token=adsFeedToken();
+    if(!token||!timingSafeEqual(Buffer.from(createHash('sha256').update(path).digest('hex')),Buffer.from(createHash('sha256').update(`/conversiones/${token}.csv`).digest('hex')))) fail(404,'No encontramos esa página.');
+    const since=new Date(Date.now()-90*86400000).toISOString();
+    const rows=all("SELECT o.gclid,o.cents,COALESCE(r.created,o.created) at FROM orders o LEFT JOIN reports r ON r.order_id=o.id WHERE o.gclid IS NOT NULL AND o.state='ready' AND o.mode=? AND o.internal=0 AND COALESCE(o.test,0)=0 AND o.created>? ORDER BY o.created",mode,since);
+    const fmt=iso=>{const d=new Date(new Date(iso).getTime()-3*3600000).toISOString();return `${d.slice(0,10)} ${d.slice(11,19)}`;};
+    const csv=['Parameters:TimeZone=-0300','Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency',...rows.map(r=>`${r.gclid},Compra de informe,${fmt(r.at)},${(r.cents/100).toFixed(2)},ARS`)].join('\n')+'\n';
+    res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});
+    return res.end(csv);
   }
   if(path==='/arrepentimiento'){
     if(method==='GET') return show('Botón de arrepentimiento',`<h1>Botón de arrepentimiento</h1><p>Podés enviar tu solicitud sin iniciar sesión. Guardá el código de recepción.</p>${post(path,'<label>Referencia de pedido o comprobante<input name="reference" maxlength="100" required></label><label>Correo de contacto<input name="email" type="email" maxlength="254" required></label>'+button('Enviar solicitud'))}`);
@@ -1055,7 +1073,9 @@ if(process.argv[2]==='admin'){
     const internal=qi==='1'||(qi!=='0'&&/(?:^|;\s*)cc_internal=1/.test(req.headers.cookie||''));
     const ip=env.TRUST_PROXY==='1'?req.headers['x-real-ip']||req.socket.remoteAddress:req.socket.remoteAddress;
     const session=createHash('sha256').update(sessionSalt()).update(String(ip)).update(String(req.headers['user-agent']||'')).digest('hex').slice(0,16);
-    reqStore.run({channel:ch.channel,session,internal},()=>route(req,res)).catch(error=>{
+    let gclid=(req.headers.cookie||'').match(/(?:^|;\s*)cc_gclid=([A-Za-z0-9_-]{10,200})/)?.[1]||null;
+    try{ const g=req.method==='GET'?new URL(req.url,origin).searchParams.get('gclid'):null; if(g&&GCLID.test(g)){ gclid=g; res.appendHeader('Set-Cookie',`cc_gclid=${g}; Path=/; Max-Age=7776000; SameSite=Lax${secure?'; Secure':''}; HttpOnly`);} }catch{}
+    reqStore.run({channel:ch.channel,session,internal,gclid},()=>route(req,res)).catch(error=>{
       if(res.headersSent){res.destroy();return;}
       if(!error.status) console.error('Error interno:',error.code||error.name);
       if(req.url.startsWith('/api/')){res.writeHead(error.status||500,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});return res.end(JSON.stringify({error:error.status?error.message:'No se pudo procesar la solicitud.'}));}

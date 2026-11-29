@@ -202,8 +202,9 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   server.stdout.on('data',chunk=>{output+=chunk;});
   t.after(async()=>{if(server.exitCode===null){const exited=once(server,'exit');server.kill();await exited;}await rm(dir,{recursive:true,force:true});});
   await Promise.race([once(server.stdout,'data'),once(server,'exit').then(()=>assert.fail('El servidor salió durante el inicio'))]);
-  const get=(path,cookie)=>fetch(local+path,{headers:cookie?{Cookie:cookie}:{},redirect:'manual'});
-  const send=(path,values={},cookie)=>fetch(local+path,{method:'POST',headers:{Origin:origin,...(cookie?{Cookie:cookie}:{})},body:new URLSearchParams(values),redirect:'manual'});
+  const UA={'User-Agent':'Mozilla/5.0 (Linux; Android 14) Prueba'};
+  const get=(path,cookie)=>fetch(local+path,{headers:{...UA,...(cookie?{Cookie:cookie}:{})},redirect:'manual'});
+  const send=(path,values={},cookie)=>fetch(local+path,{method:'POST',headers:{...UA,Origin:origin,...(cookie?{Cookie:cookie}:{})},body:new URLSearchParams(values),redirect:'manual'});
   const mono=formValues.monotributocheck;
   const guide='cuanto-puedo-facturar-en-diciembre-monotributo';
 
@@ -391,6 +392,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(orderPage,/Tu informe/);
   assert.doesNotMatch(orderPage,/data-autorefresh|Copiar nota/);
 
+  // Un robot que recorre la ficha no suma visitas (el embudo de abajo sigue con 1 visita en la ficha)
+  for(const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)','facebookexternalhit/1.1','']) assert.equal((await fetch(local+'/servicios/monotributocheck',{headers:{'User-Agent':ua}})).status,200);
   // Administración y embudo
   assert.equal((await get('/admin')).status,403);
   assert.equal((await send('/admin/ingresar',{email:'cliente@example.test',password:'cualquier cosa'})).status,401);

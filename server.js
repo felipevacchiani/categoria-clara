@@ -98,7 +98,11 @@ function channelFor(req,url){
 // formulario autocompletado, "Editar los datos" o un bloqueador), así el embudo respeta el orden.
 const sessionNow=()=>reqStore.getStore()?.session||null;
 const internalNow=()=>reqStore.getStore()?.internal?1:0;
+// Robots y rastreadores (buscadores, previsualizadores, monitores, scripts): no cuentan en las métricas.
+const BOT_UA=/bot|crawl|spider|slurp|preview|fetch|monitor|scan|curl|wget|python|go-http|java\/|okhttp|axios|node|headless|lighthouse|pingdom|uptime|facebookexternalhit|whatsapp|telegram|discord|semrush|ahrefs|mj12|dataprovider|bytespider|gptbot|claudebot|perplexity|ccbot/i;
+const botNow=()=>!!reqStore.getStore()?.bot;
 const event=(kind,slug,id=randomUUID(),source=null,channel=channelNow(),internal=internalNow(),session=sessionNow())=>{
+  if(botNow()&&['view_item','start_form','preview','cta_click'].includes(kind)) return;
   if(kind==='preview'&&session&&!one("SELECT 1 FROM events WHERE session=? AND slug=? AND kind='start_form'",session,slug)) sql('INSERT OR IGNORE INTO events(id,kind,slug,created,source,channel,session,internal) VALUES (?,?,?,?,?,?,?,?)',randomUUID(),'start_form',slug,time(),source,channel||'directo',session,internal);
   return sql('INSERT OR IGNORE INTO events(id,kind,slug,created,source,channel,session,internal) VALUES (?,?,?,?,?,?,?,?)',id,kind,slug,time(),source,channel||'directo',session,internal);
 };
@@ -930,7 +934,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const periodNav=`<p class="muted small">Período: ${[['7','7 días'],['30','30 días'],['todo','Todo']].map(([v,l])=>v===periodo?`<b>${l}</b>`:`<a href="/admin?periodo=${v}">${l}</a>`).join(' · ')}</p>`;
     return show('Administración',`<h1>Administración</h1>
       <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
-      <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba.</p>
+      <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba. Desde el 29/11/2026 tampoco cuentan robots ni rastreadores.</p>
       <h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
       <h2>Canal y servicio</h2>${table(['Canal','Servicio','Visitas','Vistas previas','Inicios de pago','Compras','Visita → compra'],byChannel.map(r=>[esc(r.channel),esc(r.slug),r.views,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views)]))}
       <h2>Ingresos por servicio y canal (${live?'producción':'prueba'})</h2>${table(['Servicio','Canal','Ventas','Ingresos'],revenue.map(r=>[esc(r.slug),esc(r.channel),r.n,ars(r.cents)]))}
@@ -1075,7 +1079,9 @@ if(process.argv[2]==='admin'){
     const session=createHash('sha256').update(sessionSalt()).update(String(ip)).update(String(req.headers['user-agent']||'')).digest('hex').slice(0,16);
     let gclid=(req.headers.cookie||'').match(/(?:^|;\s*)cc_gclid=([A-Za-z0-9_-]{10,200})/)?.[1]||null;
     try{ const g=req.method==='GET'?new URL(req.url,origin).searchParams.get('gclid'):null; if(g&&GCLID.test(g)){ gclid=g; res.appendHeader('Set-Cookie',`cc_gclid=${g}; Path=/; Max-Age=7776000; SameSite=Lax${secure?'; Secure':''}; HttpOnly`);} }catch{}
-    reqStore.run({channel:ch.channel,session,internal,gclid},()=>route(req,res)).catch(error=>{
+    const ua=String(req.headers['user-agent']||'');
+    const bot=!ua||BOT_UA.test(ua);
+    reqStore.run({channel:ch.channel,session,internal,gclid,bot},()=>route(req,res)).catch(error=>{
       if(res.headersSent){res.destroy();return;}
       if(!error.status) console.error('Error interno:',error.code||error.name);
       if(req.url.startsWith('/api/')){res.writeHead(error.status||500,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});return res.end(JSON.stringify({error:error.status?error.message:'No se pudo procesar la solicitud.'}));}

@@ -77,12 +77,14 @@ function classify(line) {
     const parts = m[1].match(/^(.*?)\s*(\(.*\))?$/);
     return { type: 'heading', text: parts[1], note: parts[2] ?? '' };
   }
+  if ((m = line.match(/^- (.+?): \$ ?([\d.]+,\d{2})\.?\s*(.*)$/))) return { type: 'bullet', text: m[0].slice(2), money: { name: m[1], amount: '$ ' + m[2], detail: m[3] } };
   if ((m = line.match(/^- (.*)$/))) return { type: 'bullet', text: m[1] };
   if ((m = line.match(/^(\d+)\.\s+(.*)$/))) return { type: 'num', n: m[1], text: m[2] };
   if ((m = line.match(/^(Fecha|Para|Asunto|De|Hechos|Solicito|Firma):\s?(.*)$/))) return { type: 'kv', key: m[1], value: m[2] };
   if (/^Encuadre normativo de referencia:$/.test(line)) return { type: 'label', text: line };
   if (/^(Atención|Plazos de protesta|En vuelos de cabotaje)/.test(line)) return { type: 'callout', text: line };
-  if (/^Borrador informativo/.test(line)) return { type: 'disclaimer', text: line };
+  if (/^(Borrador informativo|Informe estimativo)/.test(line)) return { type: 'disclaimer', text: line };
+  if (/^Resultado: /.test(line)) return { type: 'result', text: line.slice(11) };
   return { type: 'paragraph', text: line };
 }
 
@@ -151,8 +153,59 @@ export function pdf(title, lines) {
 
   firstPage();
   const SIZE = 10.5, LEAD = 15;
+  // Tabla de conceptos (Liquidación y similares): concepto + detalle, importe y columna en blanco para anotar el recibo.
+  const COL_AMT = M + CW - 100, COL_REC = M + CW - 88, NAME_W = CW - 200;
+  let section = '', tableOpen = false;
+  let tableNote = false;
+  const tableHeader = () => {
+    if (!tableNote) { ensure(60); text(M, y, 'Anotá en «Tu recibo» lo que figura en tu recibo de sueldo final para comparar renglón por renglón.', 'I', 8.5, MUTED); y -= 16; tableNote = true; }
+    ensure(40);
+    rect(M, y - 6, CW, 20, SOFT);
+    text(M + 8, y, 'Concepto', 'B', 8.5, MUTED);
+    const h1 = 'Te corresponde';
+    text(COL_AMT - width(h1, 'B', 8.5), y, h1, 'B', 8.5, MUTED);
+    text(COL_REC + 8, y, 'Tu recibo', 'B', 8.5, MUTED);
+    y -= 24; tableOpen = true;
+  };
+  const moneyRow = ({ name, amount, detail }) => {
+    const total = /^Total/.test(name);
+    const nameLines = wrap([{ text: name, font: 'B', color: total ? NAVY : INK }], NAME_W, total ? 10.5 : 10);
+    const detailLines = detail ? wrap([{ text: detail, font: 'R', color: MUTED }], NAME_W, 8.5) : [];
+    const h = nameLines.length * 13 + detailLines.length * 11 + 10;
+    if (y - h < BOTTOM) { nextPage(); tableHeader(); }
+    const top = y;
+    if (total) rect(M, top - h + 13, CW, h, AMBER_BG);
+    nameLines.forEach((l, i) => drawLine(l, M + 8, top - i * 13, total ? 10.5 : 10));
+    detailLines.forEach((l, i) => drawLine(l, M + 8, top - nameLines.length * 13 - i * 11 + 1, 8.5));
+    const size = total ? 11 : 10;
+    text(COL_AMT - width(amount, 'B', size), top, amount, 'B', size, total ? NAVY : INK);
+    text(COL_REC + 8, top, '$', 'R', 10, MUTED);
+    ops.push(`${rgb(RULE)} RG 0.6 w ${(COL_REC + 18).toFixed(2)} ${(top - 3).toFixed(2)} m ${(M + CW - 6).toFixed(2)} ${(top - 3).toFixed(2)} l S`);
+    y = top - h + 4;
+    ops.push(`${rgb(RULE)} RG 0.4 w ${M} ${(y + 8).toFixed(2)} m ${W - M} ${(y + 8).toFixed(2)} l S`);
+    y -= 6;
+  };
   for (const block of blocks) {
+    if (block.type !== 'bullet' || !block.money) tableOpen = false;
+    if (block.type === 'heading') section = block.text.toUpperCase();
+    if (block.type === 'bullet' && block.money && section === 'CONCEPTO POR CONCEPTO') {
+      if (!tableOpen) tableHeader();
+      moneyRow(block.money);
+      continue;
+    }
     switch (block.type) {
+      case 'result': {
+        const big = (block.text.match(/\$ ?[\d.]+,\d{2}/) ?? [''])[0];
+        const wrapped = wrap([{ text: block.text.charAt(0).toUpperCase() + block.text.slice(1), font: 'R', color: INK }], CW - 32, 10);
+        const h = (big ? 34 : 0) + wrapped.length * 14 + 20;
+        y -= 4; ensure(h);
+        box(M, y - h + 14, CW, h, AMBER_BG, AMBER);
+        rect(M, y - h + 14, 4, h, AMBER);
+        y -= 6;
+        if (big) { text(M + 16, y - 10, big.replace(/^\$ ?/, '$ '), 'B', 22, NAVY); y -= 34; }
+        for (const l of wrapped) { drawLine(l, M + 16, y, 10); y -= 14; }
+        y -= 16; break;
+      }
       case 'space': y -= 6; break;
       case 'heading': {
         y -= 10; ensure(22 + LEAD * 2);

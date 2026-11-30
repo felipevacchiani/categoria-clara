@@ -101,6 +101,7 @@ pitch.monotributocheck = {
   faq: [
     ['¿Quién tiene que recategorizarse?', 'Quien, según lo facturado en los últimos 12 meses y los demás parámetros, quede en una categoría distinta de la actual. Si tu categoría no cambia, no tenés que hacer nada.'],
     ['¿Hasta cuándo hay tiempo?', 'La próxima recategorización vence el 5 de febrero de 2027 y toma lo facturado de enero a diciembre de 2026.'],
+    ['¿Puedo cambiar de categoría antes?', 'Subir, sí: lo podés hacer en cualquier momento desde el Portal Monotributo. Bajar, no: solo en la recategorización. Hasta entonces seguís en tu categoría y pagás su cuota.'],
     ['¿Qué tabla usan?', 'La tabla oficial de ARCA vigente. En enero ARCA la actualiza por inflación: cuando se publique, el informe se recalcula con los valores nuevos.'],
     ['¿Me sirve si ARCA ya me recategorizó de oficio?', 'Sí: el informe te muestra qué categoría te corresponde con tus datos, para que puedas reclamar si ARCA se equivocó.'],
     ['¿Tengo que crear una cuenta o dar mi clave fiscal?', 'No. Solo cargás tus números y tu correo. Nunca te pedimos clave fiscal.']

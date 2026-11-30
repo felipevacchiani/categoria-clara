@@ -73,6 +73,7 @@ export function evaluateMonotributo(x) {
   const lines = [
     `Resultado: ${situacion}`,
     `Plazo: la recategorización vence el ${vence} y toma lo facturado de ${RECATEGORIZACION.periodo}.`,
+    excluido ? '' : 'Subir de categoría lo podés hacer en cualquier momento desde el Portal Monotributo. Bajar, solo en la recategorización: hasta entonces seguís en tu categoría actual y pagás su cuota.',
     '--- TU CATEGORÍA, PARÁMETRO POR PARÁMETRO ---',
     ...params.map(p => `- ${p.label}: ${p.shown}. ${p.pos === -1 ? 'Supera el máximo del régimen.' : p.value ? `Corresponde a la categoría ${TABLE.categorias[p.pos].cat}.` : p.key === 'superficie' && chica ? 'No define la categoría (salvo excepciones de ARCA para algunas actividades).' : 'No informado: no se tuvo en cuenta.'}`),
     ...(actividad === 'bienes' ? [`- Precio unitario máximo de venta: ${money(x.precio)}. ${precioExcedido ? 'Supera el máximo de ' + money(TABLE.precioUnitarioMax) + '.' : 'Dentro del máximo de ' + money(TABLE.precioUnitarioMax) + '.'}`] : []),
@@ -119,7 +120,9 @@ export function evaluateMonotributo(x) {
       ? ['1. No te recategorices dentro del Monotributo con estos datos: consultá con un contador cómo pasar al régimen general.', '2. Reuní tus comprobantes de los últimos 12 meses y los datos de superficie, energía y alquileres.']
       : pos === actual
         ? ['1. No tenés que hacer el trámite: si tu categoría no cambia, no se presenta nada.', `2. Seguí pagando la cuota de la categoría ${vieja.cat} con los montos que ARCA actualice desde febrero.`, '3. Revisá de nuevo en julio, en la próxima recategorización.']
-        : [`1. Antes del ${vence}, ingresá con clave fiscal al Portal Monotributo de ARCA y elegí "Recategorizarme".`, '2. Revisá que los ingresos y parámetros que muestra el sistema coincidan con los de este informe.', `3. Confirmá la categoría ${nueva.cat} y guardá la constancia.`, '4. Desde febrero pagá la cuota de la nueva categoría.']),
+        : pos > actual
+          ? [`1. Antes del ${vence}, ingresá con clave fiscal al Portal Monotributo de ARCA y elegí "Recategorizarme". Subir de categoría también lo podés hacer antes, en cualquier momento.`, '2. Revisá que los ingresos y parámetros que muestra el sistema coincidan con los de este informe.', `3. Confirmá la categoría ${nueva.cat} y guardá la constancia.`, '4. Desde febrero pagá la cuota de la nueva categoría.']
+          : [`1. Esperá a la recategorización: bajar de categoría solo se puede en ese período, no antes. Vence el ${vence}.`, `2. Hasta entonces seguí pagando la cuota de la categoría ${vieja.cat}.`, '3. En la recategorización, ingresá con clave fiscal al Portal Monotributo de ARCA, elegí "Recategorizarme" y revisá que los ingresos y parámetros coincidan con los de este informe.', `4. Confirmá la categoría ${nueva.cat}, guardá la constancia y desde febrero pagá la cuota nueva.`]),
     'Si ARCA te recategorizó de oficio y no estás de acuerdo, podés presentar un reclamo desde el Portal Monotributo con la documentación que respalde tus ingresos.',
     `Informe basado en los datos que ingresaste y en la tabla oficial de ARCA vigente desde ${fmt(TABLE.vigencia)}. No reemplaza el análisis de tu situación completa por un contador.`
   );
@@ -153,7 +156,7 @@ export const monotributoFields = num => [
 export function monotributoTeaser(lines) {
   const result = lines.find(l => l.startsWith('Resultado: '))?.slice(11) ?? '';
   const direccion = /subís/.test(result) ? 'Sí, tenés que recategorizarte (subís de categoría).'
-    : /bajás/.test(result) ? 'Te conviene recategorizarte (bajás de categoría).'
+    : /bajás/.test(result) ? 'Te conviene recategorizarte (bajás de categoría). Bajar solo se puede en la recategorización, no antes.'
     : /fuera/.test(result) ? 'Con estos datos quedarías fuera del Monotributo.'
     : 'No tenés que recategorizarte.';
   const alertas = lines.filter(l => l.startsWith('- ') && /ARCA cruza|menos del 10%|de oficio y aplicar/.test(l)).length;

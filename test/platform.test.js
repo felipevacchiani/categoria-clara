@@ -145,11 +145,15 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   assert.equal(teaser.facts[0][0],'Total estimado en mano');
   assert.equal(teaser.facts[0][1],'$ ██.███.███'); // total tapado, sin orden de magnitud
   assert.match(teaser.headline,/^Detectamos 9 conceptos/);
-  assert.equal(teaser.cta,'Ver mi liquidación completa');
-  assert.match(teaser.facts[1][1],/^9\. Cuáles son/); // sin nombres de conceptos
+  assert.equal(teaser.cta,'Ver cuánto vale cada concepto');
+  assert.match(teaser.facts[1][1],/^9\. Cuánto vale cada uno/);
   assert.doesNotMatch(teaser.facts[1][1],/indemnización/);
-  assert.deepEqual(teaser.facts[2][0],'Muestra de tu informe (1 de 9)');
-  assert.match(teaser.facts[2][1],/^Días trabajados del mes: \$ [\d.]+,\d{2} \(/);
+  // Nombra (sin importe) los conceptos que más se olvidan y que en este caso corresponden.
+  assert.match(teaser.headline,/5 de ellos están entre los que más se olvidan/);
+  assert.match(teaser.facts[2][1],/^Vacaciones no gozadas, Aguinaldo sobre vacaciones no gozadas, Aguinaldo sobre preaviso, Integración del mes de despido y Aguinaldo sobre integración\./);
+  assert.doesNotMatch(teaser.facts[2][1],/\$/);
+  assert.deepEqual(teaser.facts[3][0],'Muestra de tu informe (1 de 9)');
+  assert.match(teaser.facts[3][1],/^Días trabajados del mes: \$ [\d.]+,\d{2} \(/);
   assert.equal((JSON.stringify(teaser).match(/,\d{2}/g)||[]).length,1); // un solo importe exacto: el de la muestra
   const ag=getService('aguinaldo');
   assert.match(evaluate(ag,{sueldo:'1.000.000',ingreso:'2020-01-01',pago:'2026-12-31'}).lines[0],/\$\s415\.000,00 en mano \(\$\s500\.000,00/);

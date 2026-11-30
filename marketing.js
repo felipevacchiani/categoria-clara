@@ -161,8 +161,20 @@ pitch.aguinaldo = {
 };
 
 const laboralCases = [
-  { path: 'aguinaldo-si-renuncio', service: 'aguinaldo', title: 'Aguinaldo si renunciás: cuánto te corresponde', intro: 'Si renunciás antes de diciembre o de junio, el aguinaldo proporcional se cobra con la liquidación final. Calculá cuánto es.',
-    points: ['Se calcula como la mitad del mejor sueldo del semestre, proporcional a los días trabajados.', 'No se pierde por renunciar: es un derecho ya generado.', 'Se paga junto con la liquidación final, dentro de los 4 días hábiles.', 'También corresponde el aguinaldo sobre las vacaciones no gozadas.'] },
+  { path: 'aguinaldo-si-renuncio', service: 'aguinaldo', title: 'Si renuncio en diciembre, ¿me toca aguinaldo? Cuánto y cuándo lo cobrás',
+    description: 'Sí: si renunciás te corresponde el aguinaldo proporcional a los días trabajados del semestre y se paga con la liquidación final. Cómo se calcula, ejemplo y plazo.',
+    intro: 'Sí. Si renunciás en diciembre (o en cualquier mes), el aguinaldo no se pierde: te pagan la parte proporcional a los días que trabajaste en el semestre, junto con la liquidación final. Calculá cuánto es.',
+    points: ['Se calcula como la mitad del mejor sueldo del semestre, proporcional a los días trabajados.', 'No se pierde por renunciar: es un derecho ya generado.', 'Se paga junto con la liquidación final, dentro de los 4 días hábiles.', 'También corresponde el aguinaldo sobre las vacaciones no gozadas.'],
+    sections: [
+      ['Cómo se calcula si renunciás en diciembre', ['Se toma la mitad del mejor sueldo bruto mensual entre julio y tu último día, y se multiplica por los días que trabajaste en el semestre dividido 184 (los días de julio a diciembre).', 'Ejemplo: si tu mejor sueldo fue $ 1.000.000 y tu último día es el 15 de diciembre, trabajaste 168 días del semestre: $ 500.000 x 168 / 184 = $ 456.521,74 brutos. En mano, después del 17% de aportes, son $ 378.913,04.', 'Si tu último día es el 31 de diciembre y trabajaste todo el semestre, te corresponde el aguinaldo completo.']],
+      ['Cuándo te lo pagan', ['Al renunciar, el aguinaldo proporcional se paga con la liquidación final, que el empleador tiene que pagar dentro de los 4 días hábiles desde tu último día. No hace falta esperar al 18 de diciembre.', 'Junto con el aguinaldo, la liquidación final incluye los días trabajados del mes y las vacaciones no gozadas con su aguinaldo. Controlá que estén todos en el recibo antes de firmar.']]
+    ],
+    faq: [
+      ['¿Pierdo el aguinaldo si renuncio?', 'No. El aguinaldo se va generando día a día. Si renunciás, te pagan la parte proporcional al tiempo trabajado en el semestre.'],
+      ['¿Si renuncio el 31 de diciembre me pagan el aguinaldo completo?', 'Sí, si trabajaste todo el semestre (desde el 1 de julio). Si entraste después, se paga en proporción a los días trabajados.'],
+      ['¿El aguinaldo proporcional tiene descuentos?', 'Sí, los mismos que el sueldo: 17% de jubilación, PAMI y obra social. El aguinaldo sobre las vacaciones no gozadas, en cambio, no lleva descuentos.'],
+      ['¿Qué más me tienen que pagar si renuncio?', 'Los días trabajados del mes, las vacaciones no gozadas y su aguinaldo. Si renunciás no hay indemnización ni preaviso a tu favor.']
+    ] },
   { path: 'preaviso-cuanto-corresponde', service: 'liquidacion-final', title: 'Preaviso: cuánto te corresponde si te despiden sin aviso', intro: 'Si te despiden sin preaviso, te tienen que pagar una indemnización sustitutiva más la integración del mes. Cuánto depende de tu antigüedad.',
     points: ['Hasta 5 años de antigüedad: 1 mes de sueldo.', 'Más de 5 años: 2 meses de sueldo.', 'Si el despido no es el último día del mes, se suma la integración de los días que faltan, más su aguinaldo.', 'En el período de prueba no corresponde preaviso (Ley 27.802).'] },
   { path: 'aguinaldo-proporcional-como-se-calcula', service: 'aguinaldo', title: 'Aguinaldo proporcional: cómo se calcula si no trabajaste el semestre completo', intro: 'Si entraste o te fuiste a mitad de semestre, el aguinaldo se paga en proporción a los días trabajados. Calculalo gratis.',

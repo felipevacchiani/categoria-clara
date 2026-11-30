@@ -155,6 +155,12 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   assert.deepEqual(teaser.facts[3][0],'Muestra de tu informe (1 de 9)');
   assert.match(teaser.facts[3][1],/^Días trabajados del mes: \$ [\d.]+,\d{2} \(/);
   assert.equal((JSON.stringify(teaser).match(/,\d{2}/g)||[]).length,1); // un solo importe exacto: el de la muestra
+  // Sueldo alto sin tope cargado: avisa revisar el tope (umbral 1,5 RIPTE), sin aplicarlo.
+  const alto=evaluate(liq,{...base,sueldo:'4.000.000'}).lines;
+  assert.match(alto.join('\n'),/Revisá el tope de tu convenio/);
+  assert.match(alto.join('\n'),/\$\s2\.680\.000,00/);
+  assert.ok(liq.teaser(alto).facts.some(f=>f[0]==='Tope de tu convenio'));
+  assert.doesNotMatch(all({}),/Revisá el tope/);
   const ag=getService('aguinaldo');
   assert.match(evaluate(ag,{sueldo:'1.000.000',ingreso:'2020-01-01',pago:'2026-12-31'}).lines[0],/\$\s415\.000,00 en mano \(\$\s500\.000,00/);
   assert.match(evaluate(ag,{sueldo:'1.000.000',ingreso:'2020-01-01',pago:'2027-06-30'}).lines.join(' '),/30\/06\/2027/);

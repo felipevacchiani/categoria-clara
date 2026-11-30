@@ -4,8 +4,13 @@ import { choice } from './reclamos.js';
 
 export const NORMAS = {
   id: 'LCT 20.744 con Ley 27.802 (6/3/2026)',
-  aportes: 0.17 // jubilación 11% + PAMI 3% + obra social 3% sobre conceptos remunerativos
+  aportes: 0.17, // jubilación 11% + PAMI 3% + obra social 3% sobre conceptos remunerativos
+  // RIPTE (Secretaría de Seguridad Social): referencia para avisar cuándo puede aplicar el tope del art. 245.
+  // El tope es 3 veces el promedio del convenio; en los convenios de sueldos más bajos ese promedio ronda la mitad
+  // del RIPTE, así que desde 1,5 RIPTE el tope ya puede cambiar el resultado. Actualizar cuando se publique un dato nuevo.
+  ripte: { valor: 2022244.09, periodo: 'septiembre de 2026' }
 };
+export const UMBRAL_TOPE = () => r2(NORMAS.ripte.valor * 1.5);
 
 const DAY = 86400000;
 const money = v => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(v).replace(/ /g, ' ');
@@ -70,7 +75,7 @@ export const liquidacionFields = num => [
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
   { ...num('tomadas', 'Días de vacaciones que ya te tomaste este año'), unit: 'días', hint: 'Si no te tomaste ninguno, poné 0.' },
   { ...choice('preaviso', '¿Te avisaron del despido con anticipación?', PREAVISO), show: 'motivo:sin_causa' },
-  { ...choice('tope', '¿Aplicás el tope de tu convenio a la indemnización?', TOPE), show: 'motivo:sin_causa', hint: 'Solo cambia el resultado si tu sueldo supera 3 veces el promedio de los sueldos de tu convenio (art. 245 LCT), algo que pasa en puestos jerárquicos. Si no sabés, elegí «No».' },
+  { ...choice('tope', '¿Aplicás el tope de tu convenio a la indemnización?', TOPE), show: 'motivo:sin_causa', hint: 'Solo cambia el resultado si tu sueldo supera 3 veces el promedio de los sueldos de tu convenio (art. 245 LCT), algo que pasa en puestos jerárquicos. Si no sabés, elegí «No»: si tu sueldo es alto, te avisamos. Los topes se publican en argentina.gob.ar/trabajo/topes.' },
   { ...num('topeMonto', 'Tope indemnizatorio de tu convenio'), unit: 'pesos', show: 'tope:si', hint: 'Lo publica la Secretaría de Trabajo para cada convenio.' },
   choice('cobrado', '¿Ya te pagaron la liquidación final?', COBRADO),
   { ...num('pagado', 'Total que te pagaron, en mano'), unit: 'pesos', show: 'cobrado:si', hint: 'El neto que cobraste por la liquidación final (el "total a cobrar" del recibo).' }
@@ -116,7 +121,7 @@ export function evaluateLiquidacion(x) {
   }
 
   // 4. Despido sin causa fuera del período de prueba: preaviso, integración y antigüedad.
-  let base = B, topeAplicado = false;
+  let base = B, topeAplicado = false, revisarTope = false;
   if (sinCausa) {
     if (x.preaviso === 'no') {
       const meses = excede(x.ingreso, x.egreso, 5) ? 2 : 1; // art. 231: dos meses solo si supera 5 años
@@ -132,7 +137,7 @@ export function evaluateLiquidacion(x) {
     if (x.tope === 'si') {
       if (!(x.topeMonto > 0)) fail('Ingresá el tope de tu convenio.');
       if (x.topeMonto < B) { base = Math.max(x.topeMonto, B * 0.67); topeAplicado = true; }
-    }
+    } else if (B > UMBRAL_TOPE()) revisarTope = true;
     const anios = Math.max(1, ant.anios + (ant.meses > 3 ? 1 : 0));
     const indem = Math.max(r2(base * anios), B);
     items.push(['Indemnización por antigüedad (art. 245)', indem, false, `${anios} ${anios > 1 ? 'períodos' : 'período'} (años completos más fracción mayor de 3 meses) x ${money(base)}${topeAplicado ? ' (base con tope de convenio, nunca menos del 67% de tu sueldo)' : ''}`]);
@@ -173,6 +178,7 @@ export function evaluateLiquidacion(x) {
   }
 
   lines.push('--- LO QUE TENÉS QUE SABER ---');
+  if (revisarTope) lines.push(`- Revisá el tope de tu convenio: con tu sueldo, es posible que el tope del art. 245 baje la indemnización por antigüedad, y este cálculo no lo aplica. Buscá el tope de tu convenio en argentina.gob.ar/trabajo/topes y cargalo en la pregunta del tope. Aun con tope, la base no puede ser menor al 67% de tu sueldo (${money(r2(B * 0.67))}).`);
   if (sinCausa && ant.total < 6) lines.push('- Atención: con menos de 6 meses de antigüedad probablemente estabas en período de prueba (6 meses en general, más largo en algunas empresas o convenios). En ese caso no corresponden indemnización, preaviso ni integración: recalculá eligiendo "durante el período de prueba".');
   if (sinCausa) lines.push(
     '- Desde la Ley 27.802 (marzo 2026), la base de la indemnización por antigüedad es el mejor sueldo mensual, normal y habitual: no incluye aguinaldo, vacaciones ni premios que no se cobren todos los meses.',
@@ -224,6 +230,7 @@ export function liquidacionTeaser(lines) {
       ['Conceptos que te corresponden', `${conceptos.length}. Cuánto vale cada uno, cómo se calcula y su base legal están en el informe.`],
       ...(olvidados.length ? [['Los que más se olvidan, y en tu caso te corresponden', `${lista}. Buscalos en tu recibo: si alguno no está, te estarían pagando de menos.`]] : []),
       ...(muestra ? [['Muestra de tu informe (1 de ' + conceptos.length + ')', muestra]] : []),
+      ...(lines.some(l => l.startsWith('- Revisá el tope')) ? [['Tope de tu convenio', 'Con tu sueldo, el tope del convenio podría bajar la indemnización. El informe te dice dónde buscarlo; si lo tenés, cargalo y recalculá.']] : []),
       ['Plazo de pago', '4 días hábiles desde el egreso']
     ],
     includes: [aFavor ? 'Cuánta plata te deben y en qué conceptos buscarla' : 'El total exacto a cobrar en mano y el bruto', 'Cada concepto con su importe, en una tabla con una columna para anotar lo que dice tu recibo y ver qué falta', 'La base legal de cada concepto (Ley de Contrato de Trabajo y reforma 2026)', 'Los cambios de la reforma laboral 2026 aplicados a tu caso', 'Qué hacer antes de firmar el recibo y cómo reclamar si no te pagan']

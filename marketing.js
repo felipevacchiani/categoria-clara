@@ -157,7 +157,7 @@ pitch.aguinaldo = {
     ['¿El aguinaldo tiene descuentos?', 'Sí: jubilación, PAMI y obra social, un 17% en total. Si pagás Ganancias, también puede tener retención.']
   ],
   mock: ['Aguinaldo bruto', 'Descuentos', 'En mano'],
-  next: ['¿Te despidieron o renunciaste?', 'Calculá todo lo que te tienen que pagar en la liquidación final: indemnización, preaviso, vacaciones y aguinaldo, con la reforma laboral 2026.', '/servicios/liquidacion-final', 'Calcular mi liquidación final']
+  next: ['¿Te despidieron o renunciaste?', 'El aguinaldo es solo uno de los conceptos que te tienen que pagar. Calculá gratis tu liquidación final completa (vacaciones no gozadas, preaviso e indemnización) y fijate si te están pagando bien.', '/servicios/liquidacion-final', 'Calcular mi liquidación final gratis']
 };
 
 const laboralCases = [

@@ -394,6 +394,11 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(orderPage,/Tu informe/);
   assert.doesNotMatch(orderPage,/data-autorefresh|Copiar nota/);
 
+  // Puente del aguinaldo a la liquidación final: en las guías del aguinaldo y medido como entrada propia
+  const guiaAguinaldo=await (await get('/guias/aguinaldo-si-renuncio')).text();
+  assert.match(guiaAguinaldo,/data-cta="aguinaldo" href="\/servicios\/liquidacion-final\?origen=desde-aguinaldo"/);
+  assert.match(await (await get('/servicios/liquidacion-final?origen=desde-aguinaldo')).text(),/name="origen" value="desde-aguinaldo"/);
+  assert.match(await (await get('/servicios/liquidacion-final?origen=<b>')).text(),/name="origen" value="ficha"/);
   // Un robot que recorre la ficha no suma visitas (el embudo de abajo sigue con 1 visita en la ficha)
   for(const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)','facebookexternalhit/1.1','']) assert.equal((await fetch(local+'/servicios/monotributocheck',{headers:{'User-Agent':ua}})).status,200);
   // Administración y embudo

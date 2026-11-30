@@ -115,7 +115,10 @@ for(const o of db.prepare('SELECT o.id,u.email FROM orders o JOIN users u ON u.i
   db.prepare('UPDATE orders SET internal=1 WHERE id=?').run(o.id);
   db.prepare('UPDATE events SET internal=1 WHERE id IN (?,?,?)').run('checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
 }
-const sourceOf=value=>value==='ficha'||cases.some(c=>c.path===value)?value:'ficha';
+// Puentes entre servicios (por ejemplo, del aguinaldo a la liquidación final): se miden como página de entrada propia.
+const BRIDGES=['desde-aguinaldo'];
+const sourceOf=value=>value==='ficha'||BRIDGES.includes(value)||cases.some(c=>c.path===value)?value:'ficha';
+const nextBox=(info,origen)=>info?.next&&shown().some(x=>pathFor(x)===info.next[2])?`<section class="panel note-box bridge"><h2>${esc(info.next[0])}</h2><p>${esc(info.next[1])}</p><a class="button" data-cta="${esc(origen)}" href="${esc(info.next[2])}?origen=desde-${esc(origen)}">${esc(info.next[3])}</a></section>`:'';
 function seal(value) {
   if(!key) return Buffer.concat([Buffer.from('0'),Buffer.from(value)]);
   const nonce=randomBytes(12);
@@ -783,7 +786,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         try {return redirect(res,await startCheckout(one('SELECT * FROM orders WHERE id=?',id),secret));}
         catch {return redirect(res,'/p/'+secret);}
       }
-      if(!cents) return show(info.title,`<a href="${path}">Volver al formulario</a><h1>${esc(info.title)}</h1><section class="panel result">${renderLines(result.lines)}</section>${info.next&&shown().some(x=>pathFor(x)===info.next[2])?`<section class="panel note-box"><h2>${esc(info.next[0])}</h2><p>${esc(info.next[1])}</p><a class="button" href="${esc(info.next[2])}">${esc(info.next[3])}</a></section>`:''}`);
+      if(!cents) return show(info.title,`<a href="${path}">Volver al formulario</a><h1>${esc(info.title)}</h1><section class="panel result">${renderLines(result.lines)}</section>${nextBox(info,s.slug)}`);
       const preview=s.teaser?s.teaser(result.lines):(()=>{const f=summary(result.lines);return {facts:[['Para',f.para],['Asunto','Reclamo por '+f.asunto.replace(/^Reclamo por /,'')],['Respuesta hasta',f.limite]],includes:['Nota formal lista para firmar y enviar',`${f.normas} referencias normativas para tu caso`,`${f.pruebas} pruebas para adjuntar`,`${f.pasos} próximos pasos, incluido a qué organismo escalarlo`,...(f.avisos?['Aviso sobre plazos importantes de tu caso']:[])]};})();
       const hidden=s.fields.map(f=>`<input type="hidden" name="${f.key}" value="${esc(values[f.key])}">`).join('')+`<input type="hidden" name="origen" value="${esc(origen)}">`;
       const buy=post(path,hidden+`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label>Repetí tu correo<input name="email2" type="email" autocomplete="email" maxlength="254" required></label>${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<label>Cupón de descuento (opcional)<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<label class="consent"><input type="checkbox" name="consent" value="${esc(policy)}" required> Acepto los <a href="/terminos">términos</a> y leí el <a href="/privacidad">aviso de privacidad</a>.</label><button name="action" value="order">${esc(preview.cta||'Ver mi informe completo')} – ${ars(cents)}</button>`).replace('<form ',`<form data-price="${cents/100}" `);
@@ -794,11 +797,12 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         <div class="locked" aria-hidden="true"><i></i><i></i><i class="short"></i><i></i><i class="short"></i></div></section>
         <aside class="panel aside buy" id="comprar"><p class="price">${ars(cents)}</p><p class="muted">Pago único con Mercado Pago${live?'':' (ambiente de prueba)'}. Sin crear cuenta: descargás el PDF apenas se acredita y te llega el enlace por correo.</p>${buy}${trust}</aside></div>`);
     }
-    event('view_item',s.slug,undefined,'ficha');
+    const entrada=sourceOf(url.searchParams.get('origen')||'ficha');
+    event('view_item',s.slug,undefined,entrada);
     const defaults={envio:today(),plazo:'10'};
     return show(info.title,`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">${esc(s.name)}</p><h1>${esc(info.title)}</h1><p class="lead">${esc(info.tagline)}</p></div>
     <div class="svc-grid"><section class="panel"><h2>${!isReclamo(s)?'Cargá tus números':'Contanos qué pasó'}</h2><p class="muted">${!isReclamo(s)?'No te pedimos clave fiscal, DNI ni datos personales. Escribí los montos como siempre: 1.250.000,50.':'No incluyas DNI ni datos de otras personas: tus datos personales los completás vos en la nota antes de enviarla.'}</p>
-    ${serviceForm(s,'ficha',defaults,info,cents)}${s.slug==='monotributocheck'?'<p class="muted small">¿Ya sabés tu categoría y querés hacer el trámite? <a href="/guias/como-recategorizarse-en-arca-paso-a-paso">Mirá el instructivo paso a paso</a>.</p>':''}</section>
+    ${serviceForm(s,entrada,defaults,info,cents)}${s.slug==='monotributocheck'?'<p class="muted small">¿Ya sabés tu categoría y querés hacer el trámite? <a href="/guias/como-recategorizarse-en-arca-paso-a-paso">Mirá el instructivo paso a paso</a>.</p>':''}</section>
     <aside class="panel aside"><h2>Qué recibís</h2>${checks(info.includes)}${cents?`<p class="price">${ars(cents)}</p><p class="muted small">Ves la vista previa gratis y pagás solo si querés el PDF.</p>`:''}${mock(s,info)}<p class="muted small">Fuente: <a href="${esc(sourceUrl)}">${esc(sourceName)}</a></p></aside></div>
     ${stepsHtml(info)}${faqHtml(info)}`,{canonical:path,docTitle:info.seoTitle,description:info.seoDescription||info.tagline,jsonld:[serviceLd(info.title,info.tagline,path,cents),faqLd(info)]});
   }
@@ -821,7 +825,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const articleRest=sections.slice(1).map(sec).join('');
     const guideFaq=landing.faq?{faq:landing.faq}:info;
     const description=landing.description||landing.intro;
-    return show(landing.title,`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › ${!isReclamo(s)?'<a href="/guias">Guías</a>':`<a href="${pathFor(s)}">${esc(info.title)}</a>`} › <span>${esc(landing.title)}</span></nav><div class="svc-head"><h1>${esc(landing.title)}</h1><p class="lead">${esc(landing.intro)}</p>${!caso?`<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos</a>`:''}</div>${articleTop?`<article class="guide">${articleTop}</article>`:''}
+    return show(landing.title,`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › ${!isReclamo(s)?'<a href="/guias">Guías</a>':`<a href="${pathFor(s)}">${esc(info.title)}</a>`} › <span>${esc(landing.title)}</span></nav><div class="svc-head"><h1>${esc(landing.title)}</h1><p class="lead">${esc(landing.intro)}</p>${!caso?`<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos</a>`:''}</div>${articleTop?`<article class="guide">${articleTop}</article>`:''}${!caso?nextBox(info,s.slug):''}
     <div class="svc-grid" id="calcular"><section class="panel"><h2>${caso?'Armá tu reclamo':'Calculá tu caso'}</h2><p class="muted">${caso?'No incluyas DNI ni datos de otras personas: tus datos personales los completás vos en la nota antes de enviarla.':'No te pedimos clave fiscal ni datos personales.'}</p>
     ${serviceForm(s,landing.path,defaults,info,cents)}</section>
     <aside class="panel aside">${aside}${cents?`<p class="price">${ars(cents)}</p><p class="muted small">Ves el resultado gratis y pagás solo si querés el informe completo.</p>`:''}</aside></div>

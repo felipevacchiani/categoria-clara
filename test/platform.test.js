@@ -388,6 +388,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const feedText=await feed.text();
   assert.match(feedText,/^Order ID,Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency\n[0-9a-f-]{36},Test_Gclid-1234567890,Compra de informe,\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}-03:00,\d+\.\d{2},ARS\n$/);
   assert.doesNotMatch(feedText,/example\.test/);
+  assert.equal(await (await get(`/conversiones/${feedToken}/compras.csv`)).text(),feedText);
+  assert.equal((await get('/conversiones/'+'0'.repeat(32)+'/compras.csv')).status,404);
   const orderPage=await (await get(privatePath)).text();
   assert.match(orderPage,/Tu informe/);
   assert.doesNotMatch(orderPage,/data-autorefresh|Copiar nota/);

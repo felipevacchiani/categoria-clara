@@ -1009,7 +1009,9 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
   // Carga programada de conversiones de Google Ads: ventas pagas (no internas, no de prueba, no devueltas) con gclid, últimos 90 días.
   if(method==='GET'&&path.startsWith('/conversiones/')){
     const token=adsFeedToken();
-    if(!token||!timingSafeEqual(Buffer.from(createHash('sha256').update(path).digest('hex')),Buffer.from(createHash('sha256').update(`/conversiones/${token}.csv`).digest('hex')))) fail(404,'No encontramos esa página.');
+    const same=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
+    // Dos rutas válidas para el mismo archivo: Google guarda las columnas por dirección, la segunda sirve para volver a leerlas.
+    if(!token||!(same(path,`/conversiones/${token}.csv`)|same(path,`/conversiones/${token}/compras.csv`))) fail(404,'No encontramos esa página.');
     const since=new Date(Date.now()-90*86400000).toISOString();
     const fmt=iso=>{const d=new Date(new Date(iso).getTime()-3*3600000).toISOString();return `${d.slice(0,10)} ${d.slice(11,19)}-03:00`;};
     // Encabezado en la primera fila (el Administrador de datos de Google la toma como nombres de columna) y hora con zona.

@@ -58,7 +58,7 @@ const VARIABLE = {
   ocasional: { label: 'Sí, pero solo algunos meses' }
 };
 const COBRADO = { no: { label: 'Todavía no' }, si: { label: 'Sí, ya me pagaron (quiero compararla)' } };
-const TOPE = { no: { label: 'No lo sé o mi sueldo es normal para mi convenio' }, si: { label: 'Sí, sé el tope de mi convenio' } };
+const TOPE = { no: { label: 'No, o no lo sé (se calcula sin tope)' }, si: { label: 'Sí, sé el tope de mi convenio y quiero aplicarlo' } };
 
 export const liquidacionFields = num => [
   choice('motivo', '¿Cómo terminó la relación laboral?', MOTIVO),
@@ -70,7 +70,7 @@ export const liquidacionFields = num => [
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
   { ...num('tomadas', 'Días de vacaciones que ya te tomaste este año'), unit: 'días', hint: 'Si no te tomaste ninguno, poné 0.' },
   { ...choice('preaviso', '¿Te avisaron del despido con anticipación?', PREAVISO), show: 'motivo:sin_causa' },
-  { ...choice('tope', '¿Ganás bastante más que el promedio de tu convenio?', TOPE), show: 'motivo:sin_causa' },
+  { ...choice('tope', '¿Aplicás el tope de tu convenio a la indemnización?', TOPE), show: 'motivo:sin_causa', hint: 'Solo cambia el resultado si tu sueldo supera 3 veces el promedio de los sueldos de tu convenio (art. 245 LCT), algo que pasa en puestos jerárquicos. Si no sabés, elegí «No».' },
   { ...num('topeMonto', 'Tope indemnizatorio de tu convenio'), unit: 'pesos', show: 'tope:si', hint: 'Lo publica la Secretaría de Trabajo para cada convenio.' },
   choice('cobrado', '¿Ya te pagaron la liquidación final?', COBRADO),
   { ...num('pagado', 'Total que te pagaron, en mano'), unit: 'pesos', show: 'cobrado:si', hint: 'El neto que cobraste por la liquidación final (el "total a cobrar" del recibo).' }

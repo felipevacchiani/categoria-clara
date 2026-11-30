@@ -1011,9 +1011,10 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const token=adsFeedToken();
     if(!token||!timingSafeEqual(Buffer.from(createHash('sha256').update(path).digest('hex')),Buffer.from(createHash('sha256').update(`/conversiones/${token}.csv`).digest('hex')))) fail(404,'No encontramos esa página.');
     const since=new Date(Date.now()-90*86400000).toISOString();
-    const rows=all("SELECT o.gclid,o.cents,COALESCE(r.created,o.created) at FROM orders o LEFT JOIN reports r ON r.order_id=o.id WHERE o.gclid IS NOT NULL AND o.state='ready' AND o.mode=? AND o.internal=0 AND COALESCE(o.test,0)=0 AND o.created>? ORDER BY o.created",mode,since);
-    const fmt=iso=>{const d=new Date(new Date(iso).getTime()-3*3600000).toISOString();return `${d.slice(0,10)} ${d.slice(11,19)}`;};
-    const csv=['Parameters:TimeZone=-0300','Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency',...rows.map(r=>`${r.gclid},Compra de informe,${fmt(r.at)},${(r.cents/100).toFixed(2)},ARS`)].join('\n')+'\n';
+    const fmt=iso=>{const d=new Date(new Date(iso).getTime()-3*3600000).toISOString();return `${d.slice(0,10)} ${d.slice(11,19)}-03:00`;};
+    // Encabezado en la primera fila (el Administrador de datos de Google la toma como nombres de columna) y hora con zona.
+    const rows=all("SELECT o.id,o.gclid,o.cents,COALESCE(r.created,o.created) at FROM orders o LEFT JOIN reports r ON r.order_id=o.id WHERE o.gclid IS NOT NULL AND o.state='ready' AND o.mode=? AND o.internal=0 AND COALESCE(o.test,0)=0 AND o.created>? ORDER BY o.created",mode,since);
+    const csv=['Order ID,Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency',...rows.map(r=>`${r.id},${r.gclid},Compra de informe,${fmt(r.at)},${(r.cents/100).toFixed(2)},ARS`)].join('\n')+'\n';
     res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex'});
     return res.end(csv);
   }

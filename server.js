@@ -71,6 +71,7 @@ const discounted=(cents,c)=>Math.max(100,Math.round(cents*(100-c.pct)/100));
 // Un servicio pago sin precio habilitado (credenciales o aprobación faltantes) no se muestra: nunca se entrega gratis.
 const isReclamo=s=>['consumo-defensa','envio-reclamo','vuelo-reclamo'].includes(s?.slug);
 const shown=()=>catalog.filter(s=>!s.sellable||price(s));
+const vidriera=()=>(site.vidriera||[]).map(getService).filter(s=>s&&shown().includes(s));
 // Canal de llegada (primer contacto): utm_source o el sitio de origen. Cookie propia de 30 días, sin datos personales.
 const reqStore=new AsyncLocalStorage();
 // Sal diaria de la sesión: deriva de la clave de datos (o de una aleatoria por proceso) y cambia cada día: no se puede seguir a nadie entre días.
@@ -748,11 +749,12 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
   if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/mi-facturacion','0.5']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
   if(method==='GET'&&path==='/'){
     const main=getService(site.service)&&shown().includes(getService(site.service))?getService(site.service):shown()[0];
+    const vitrina=vidriera().length?vidriera():shown();
     const info=pitch[main.slug];
-    const cards=shown().length>1?`<section id="servicios" class="block"><h2>Elegí tu caso</h2><div class="grid three">${shown().map(s=>{const p=pitch[s.slug];const cents=price(s);return `<article class="card" data-card><h3>${esc(p.title)}</h3><p>${esc(p.tagline)}</p><p class="price-sm">${cents?ars(cents):'Gratis'}</p><a class="button" href="${pathFor(s)}">Empezar</a></article>`;}).join('')}</div></section>`:'';
+    const cards=vitrina.length>1?`<section id="servicios" class="block"><h2>Elegí tu caso</h2><div class="grid three">${vitrina.map(s=>{const p=pitch[s.slug];const cents=price(s);return `<article class="card" data-card><h3>${esc(p.title)}</h3><p>${esc(p.tagline)}</p><p class="price-sm">${cents?ars(cents):'Gratis'}</p><a class="button" href="${pathFor(s)}">Empezar</a></article>`;}).join('')}</div></section>`:'';
     const guides=visibleCases();
     return show(site.title,`<section class="hero"><p class="eyebrow">${esc(site.eyebrow)}</p><h1>${esc(site.title)}</h1><p>${esc(site.lead)}</p>${link(pathFor(main),site.cta)}<ul class="trust">${site.trust.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
-    ${cards}${guides.length?`<section class="block"><h2>Guías rápidas</h2><div class="case-links">${shown().map(s=>`<div><h3>${esc(pitch[s.slug].title)}</h3><ul>${guides.filter(c=>c.service===s.slug).map(c=>`<li><a href="${caseUrl(c)}">${esc(c.title)}</a></li>`).join('')}</ul></div>`).join('')}</div></section>`:''}
+    ${cards}${guides.length?`<section class="block"><h2>Guías rápidas</h2><div class="case-links">${vitrina.map(s=>`<div><h3>${esc(pitch[s.slug].title)}</h3><ul>${guides.filter(c=>c.service===s.slug).map(c=>`<li><a href="${caseUrl(c)}">${esc(c.title)}</a></li>`).join('')}</ul></div>`).join('')}</div></section>`:''}
     ${stepsHtml(info)}
     <section class="block split"><div><h2>Qué incluye tu informe</h2>${checks(info.includes)}</div>${mock(main,info)}</section>
     ${faqHtml(info)}`,{canonical:'/',description:site.description,jsonld:[faqLd(info),{'@context':'https://schema.org','@type':'Organization',name:'Categoría Clara',url:origin,logo:origin+'/icon-512.png',email:'soporte@categoriaclara.com.ar',sameAs:['https://www.instagram.com/categoriaclara/'],areaServed:'AR'},{'@context':'https://schema.org','@type':'WebSite',name:'Categoría Clara',url:origin,inLanguage:'es-AR'}]});

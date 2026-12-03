@@ -384,13 +384,15 @@ const gananciasCases = [
 ];
 
 export const site = {
-  service: 'monotributocheck',
-  eyebrow: 'Monotributo · Recategorización febrero 2027',
-  title: '¿Te tenés que recategorizar? Sabelo en 2 minutos.',
-  lead: 'Cargá lo que facturaste y te decimos al instante si cambiás de categoría. El informe completo te dice cuánto vas a pagar, cuánto podés facturar en diciembre y cómo hacer el trámite.',
-  cta: 'Calcular mi categoría',
-  trust: ['Tabla oficial de ARCA vigente', 'Sin clave fiscal ni cuenta', 'Resultado gratis al instante'],
-  description: 'Calculá tu recategorización del Monotributo con la tabla oficial de ARCA, tu aguinaldo, tu liquidación final, el aumento del alquiler, el costo real de un préstamo y Ganancias. Gratis al instante.'
+  service: 'liquidacion-final',
+  // Vidriera (2/12/2026): solo estos servicios aparecen en la home. Los demás siguen online (fichas y guías) pero no se promocionan.
+  vidriera: ['liquidacion-final', 'aguinaldo', 'monotributocheck', 'ganancias-claro'],
+  eyebrow: 'Liquidación final · Reforma laboral 2026',
+  title: '¿Te pagaron bien la liquidación final?',
+  lead: 'Si renunciaste o te despidieron, calculá gratis cuánto te tienen que pagar. Si querés el detalle concepto por concepto para comparar con tu recibo, lo tenés en un informe en PDF.',
+  cta: 'Calcular mi total gratis',
+  trust: ['Ley de Contrato de Trabajo con la Ley 27.802', 'Sin datos personales ni cuenta', 'Total estimado gratis al instante'],
+  description: 'Calculá gratis tu liquidación final por despido o renuncia, tu aguinaldo, tu recategorización del Monotributo y Ganancias, con la normativa vigente.'
 };
 
 const baseCases = [

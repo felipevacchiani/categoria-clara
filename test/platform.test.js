@@ -214,11 +214,12 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const mono=formValues.monotributocheck;
   const guide='cuanto-puedo-facturar-en-diciembre-monotributo';
 
-  // Sitio público: solo Monotributo
+  // Home enfocada en Liquidación final; la vidriera muestra 4 servicios y el resto sigue online sin promocionarse
   const markup=await (await get('/')).text();
-  assert.match(markup,/Sabelo en 2 minutos/);
+  assert.match(markup,/¿Te pagaron bien la liquidación final\?/);
   assert.match(markup,/href="\/servicios\/monotributocheck"/);
-  assert.equal(markup.match(/href="\/guias\//g).length,37);
+  assert.doesNotMatch(markup,/href="\/servicios\/(alquiler-claro|creditocheck|compras-exterior)"/);
+  assert.equal((await get('/servicios/alquiler-claro')).status,200);
   // Guías → producto: botón tras la introducción, formulario antes del resto del artículo y barra fija
   const guia=await (await get('/guias/me-recategorizaron-de-oficio')).text();
   assert.match(guia,/<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos<\/a>/);

@@ -115,18 +115,17 @@ pitch['liquidacion-final'] = {
   title: 'Liquidación final',
   h1: 'Calculadora de liquidación final',
   seoTitle: 'Calculadora de liquidación final e indemnización por despido 2026',
-  seoDescription: 'Calculá tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
+  seoDescription: 'Calculá gratis el total de tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
   tagline: 'Si renunciaste o te despidieron, calculá cuánto te tienen que pagar, con la reforma laboral 2026. Si ya cobraste, fijate si te pagaron bien.',
-  offer: 'Vista previa gratis. Informe con tu total y cada concepto por {precio}.',
-  formCta: 'Ver mi resultado gratis',
+  offer: 'Total estimado gratis. Informe en PDF opcional por {precio}.',
+  formCta: 'Calcular mi total gratis',
   placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
   free: [
-    'Qué conceptos te corresponden y cuáles se olvidan más en los recibos',
-    'Si ya cobraste: si te pagaron de menos',
-    'Si tu sueldo hace que tengas que revisar el tope del convenio'
+    'El total estimado en mano, el bruto y los descuentos',
+    'Si ya cobraste: si te pagaron de menos y por cuánto',
+    'Qué conceptos te corresponden y cuáles se olvidan más'
   ],
   includes: [
-    'Tu total estimado en mano, el bruto y los descuentos',
     'Cada concepto con su importe: días trabajados, aguinaldo, vacaciones, preaviso, integración e indemnización',
     'Cómo se calcula cada uno, con tus fechas y tu sueldo',
     'La base legal de cada concepto (Ley de Contrato de Trabajo, con la Ley 27.802)',
@@ -135,7 +134,7 @@ pitch['liquidacion-final'] = {
   ],
   steps: [
     ['Cargá tu caso', 'Cómo terminó la relación, las fechas, tu sueldo y, si ya cobraste, cuánto te pagaron. Sin datos personales.'],
-    ['Mirá tu resultado gratis', 'Te mostramos qué conceptos te corresponden y, si ya cobraste, si te pagaron de menos.'],
+    ['Mirá tu total gratis', 'Te mostramos el total estimado en mano y, si ya cobraste, si te pagaron de menos.'],
     ['Si querés el detalle, comprá el PDF', 'Pagás con Mercado Pago y descargás el informe al instante, con cada concepto, su cálculo y su base legal.']
   ],
   method: [
@@ -145,7 +144,7 @@ pitch['liquidacion-final'] = {
     ['Límites', 'Es una estimación con los datos que cargás. No incluye adicionales propios de tu convenio ni multas, y no reemplaza la consulta con un abogado laboralista.']
   ],
   faq: [
-    ['¿Qué es gratis y qué se paga?', 'La vista previa es gratis: qué conceptos te corresponden y, si ya cobraste, si te pagaron de menos. El informe en PDF trae el total en mano, cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
+    ['¿Qué es gratis y qué se paga?', 'El total estimado es gratis: en mano, bruto y descuentos, y si ya cobraste, si te pagaron de menos. El informe en PDF es opcional y trae cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
     ['¿Qué cambió con la reforma laboral?', 'Desde la Ley 27.802 (marzo 2026), la indemnización por antigüedad se calcula sobre el mejor sueldo mensual, normal y habitual, sin aguinaldo, vacaciones ni premios no mensuales. Si hay tope de convenio, la base no puede bajar del 67% del sueldo. En el período de prueba ya no corresponde preaviso.'],
     ['¿Cuánto tiempo tiene el empleador para pagar?', 'Cuatro días hábiles desde el egreso. El certificado de trabajo se entrega dentro de los 30 días.'],
     ['¿Sirve si renuncié?', 'Sí. Al renunciar no hay indemnización, pero te corresponden los días trabajados, el aguinaldo proporcional y las vacaciones no gozadas.'],
@@ -390,9 +389,9 @@ export const site = {
   vidriera: ['liquidacion-final', 'aguinaldo', 'monotributocheck', 'ganancias-claro'],
   eyebrow: 'Liquidación final · Reforma laboral 2026',
   title: '¿Te pagaron bien la liquidación final?',
-  lead: 'Si renunciaste o te despidieron, fijate gratis qué te tienen que pagar. Si querés el total y el detalle concepto por concepto para comparar con tu recibo, lo tenés en un informe en PDF.',
-  cta: 'Ver mi resultado gratis',
-  trust: ['Ley de Contrato de Trabajo con la Ley 27.802', 'Sin datos personales ni cuenta', 'Vista previa gratis al instante'],
+  lead: 'Si renunciaste o te despidieron, calculá gratis cuánto te tienen que pagar. Si querés el detalle concepto por concepto para comparar con tu recibo, lo tenés en un informe en PDF.',
+  cta: 'Calcular mi total gratis',
+  trust: ['Ley de Contrato de Trabajo con la Ley 27.802', 'Sin datos personales ni cuenta', 'Total estimado gratis al instante'],
   description: 'Calculá gratis tu liquidación final por despido o renuncia, tu aguinaldo, tu recategorización del Monotributo y Ganancias, con la normativa vigente.'
 };
 

@@ -374,6 +374,26 @@ async function pingIndexNow(){
 if(!process.argv[2]&&env.NODE_ENV!=='test') setTimeout(()=>pingIndexNow().catch(e=>console.error('IndexNow:',e.message)),30000).unref();
 if(!process.argv[2]&&env.NODE_ENV!=='test') startIndices(dbPath===':memory:'?null:join(dirname(dbPath),'indices.json')).catch(()=>{});
 if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>sweepPending().catch(()=>console.error('Error en el barrido de pagos')),120000).unref();
+// Recordatorio único a quien empezó a pagar y no terminó: entre 1 y 24 horas después, una sola vez por pedido.
+db.exec('CREATE TABLE IF NOT EXISTS pending_reminders(order_id TEXT PRIMARY KEY,sent TEXT NOT NULL)');
+async function remindPending(now=Date.now()){
+  if(!env.RESEND_KEY||!env.MAIL_FROM) return 0;
+  const rows=all(`SELECT o.*,u.email FROM orders o JOIN users u ON u.id=o.user_id
+    WHERE o.state='pending' AND o.mode=? AND o.internal=0 AND o.test=0 AND o.purged_at IS NULL AND o.access_sealed IS NOT NULL
+      AND o.created<=? AND o.created>? AND NOT EXISTS (SELECT 1 FROM pending_reminders r WHERE r.order_id=o.id)
+      AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.user_id=o.user_id AND x.slug=o.slug AND x.state IN ('ready','disputed'))
+    ORDER BY o.created LIMIT 20`,mode,new Date(now-3600000).toISOString(),new Date(now-86400000).toISOString());
+  let sent=0;
+  for(const o of rows){
+    if(o.email===adminEmail||isInternalEmail(o.email)) {sql('INSERT OR IGNORE INTO pending_reminders VALUES (?,?)',o.id,time());continue;}
+    const name=getService(o.slug)?.name||'tu informe';
+    const response=await sendMail(o.email,'Tu informe de '+name+' te está esperando',
+      `Hola. Empezaste a comprar tu informe de ${name} en Categoría Clara, pero el pago no se completó.\n\nSi todavía lo querés, podés terminar el pago desde este enlace privado (no lo compartas):\n${origin}/p/${unseal(o.access_sealed).toString()}\n\nTus datos ya están cargados: no tenés que completar nada de nuevo. Si ya no lo necesitás, ignorá este correo; no te vamos a volver a escribir por esta compra.\n\nCategoría Clara · soporte@categoriaclara.com.ar`,'remind-'+o.id).catch(()=>null);
+    if(response?.ok){sql('INSERT OR IGNORE INTO pending_reminders VALUES (?,?)',o.id,time());sent++;}
+  }
+  return sent;
+}
+if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>remindPending().catch(()=>console.error('Error en los recordatorios de pago')),600000).unref();
 // Avisos de Mi facturación por correo: 80% y 100% del tope, recategorización y fin del acceso. Cada aviso sale una sola vez.
 db.exec('CREATE TABLE IF NOT EXISTS portal_alerts(user_id TEXT NOT NULL,key TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(user_id,key))');
 const fmtDay=iso=>iso.split('-').reverse().join('/');
@@ -1087,6 +1107,8 @@ if(process.argv[2]==='admin'){
   if(!/^[\w./-]+\.sqlite$/.test(target)||existsSync(target)) throw Error('Indicá un archivo .sqlite nuevo, sin espacios ni comillas.');
   db.exec(`VACUUM INTO '${target}'`);
   console.log(`Respaldo creado en ${target}. Guardá aparte la DATA_KEY: sin ella no se pueden leer los reclamos.`);
+} else if(process.argv[2]==='recordatorios'){
+  console.log(`${await remindPending()} recordatorios enviados.`);
 } else if(process.argv[2]==='avisos'){
   // Corre una vez los avisos del portal; con una fecha (AAAA-MM-DD) simula ese día (pruebas).
   console.log(`${await runPortalAlerts(process.argv[3]?new Date(process.argv[3]+'T12:00:00Z'):new Date())} avisos enviados.`);

@@ -1,8 +1,9 @@
 import {TABLE as MONO_TABLE,RECATEGORIZACION} from './monotributo.js';
 import {NORMAS} from './laboral.js';
+import * as arca from './arca.js';
 import {createServer} from 'node:http';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual,createHmac,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual,createHmac,createCipheriv,createDecipheriv,X509Certificate,createPrivateKey} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {promisify} from 'node:util';
@@ -272,6 +273,7 @@ function acceptPayment(payment, order) {
       sql('INSERT INTO reports VALUES (?,?,?)',order.id,seal(report),time());
       sql("UPDATE orders SET state='ready', approved_payment=? WHERE id=?",paymentId,order.id);
       sql('INSERT INTO deliveries(order_id) VALUES (?)',order.id);
+      if(arcaReady()&&live&&!current.internal&&!current.test) sql('INSERT OR IGNORE INTO arca_invoices(order_id,created) VALUES (?,?)',order.id,time());
       event('purchase',order.slug,'purchase:'+order.id,order.source,order.channel,order.internal||order.test?1:0,null);
       if(current.coupon) sql('UPDATE coupons SET used=used+1 WHERE code=?',current.coupon);
       event('report_delivered',order.slug,'report:'+order.id,order.source,order.channel,order.internal||order.test?1:0,null);
@@ -374,6 +376,44 @@ async function pingIndexNow(){
 if(!process.argv[2]&&env.NODE_ENV!=='test') setTimeout(()=>pingIndexNow().catch(e=>console.error('IndexNow:',e.message)),30000).unref();
 if(!process.argv[2]&&env.NODE_ENV!=='test') startIndices(dbPath===':memory:'?null:join(dirname(dbPath),'indices.json')).catch(()=>{});
 if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>sweepPending().catch(()=>console.error('Error en el barrido de pagos')),120000).unref();
+// Factura C automática con ARCA. Se activa con ARCA_CUIT, ARCA_PTO_VTA (punto de venta «Web Services») y el certificado cargado
+// desde el panel. La clave privada se genera acá, se guarda cifrada con DATA_KEY y nunca sale del servidor.
+// Solo se facturan las ventas aprobadas después de activarla (las anteriores se facturaron a mano).
+db.exec('CREATE TABLE IF NOT EXISTS arca_config(k TEXT PRIMARY KEY,v BLOB NOT NULL)');
+db.exec("CREATE TABLE IF NOT EXISTS arca_invoices(order_id TEXT PRIMARY KEY,state TEXT NOT NULL DEFAULT 'pending',nro INTEGER,cae TEXT,vto TEXT,fecha TEXT,attempts INTEGER NOT NULL DEFAULT 0,next INTEGER NOT NULL DEFAULT 0,error TEXT,created TEXT NOT NULL)");
+const arcaEnv=env.ARCA_ENV==='prod'?'prod':'homo';
+const arcaGet=k=>{const r=one('SELECT v FROM arca_config WHERE k=?',k);return r?unseal(r.v).toString():null;};
+const arcaSet=(k,v)=>sql('INSERT INTO arca_config VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,seal(v));
+const arcaKey=()=>{let k=arcaGet('key');if(!k){k=arca.newKey();arcaSet('key',k);}return k;};
+const arcaReady=()=>Boolean(key&&env.ARCA_CUIT&&env.ARCA_PTO_VTA&&arcaGet('cert'));
+const arcaTicket=()=>arca.ticket({cert:arcaGet('cert'),key:arcaKey(),env:arcaEnv,cache:{get:()=>{const t=arcaGet('ticket:'+arcaEnv);return t&&JSON.parse(t);},set:t=>arcaSet('ticket:'+arcaEnv,JSON.stringify(t))}});
+let invoicing=false;
+async function invoiceNext(){
+  if(invoicing||!arcaReady()) return;
+  invoicing=true;
+  try {
+    const job=one("SELECT i.*,o.cents,o.state ostate FROM arca_invoices i JOIN orders o ON o.id=i.order_id WHERE i.state='pending' AND i.next<=? ORDER BY i.created LIMIT 1",Date.now());
+    if(!job) return;
+    if(job.ostate==='refunded'){sql("UPDATE arca_invoices SET state='skipped',error='Devuelta antes de facturar' WHERE order_id=?",job.order_id);return;}
+    try {
+      const f=await arca.facturaC({t:await arcaTicket(),cuit:env.ARCA_CUIT,ptoVta:Number(env.ARCA_PTO_VTA),env:arcaEnv,total:job.cents/100});
+      sql("UPDATE arca_invoices SET state='ok',nro=?,cae=?,vto=?,fecha=?,error=NULL WHERE order_id=?",f.nro,f.cae,f.vto,f.fecha,job.order_id);
+    } catch(error){
+      sql("UPDATE arca_invoices SET attempts=attempts+1,next=?,error=?,state=CASE WHEN attempts>=7 THEN 'failed' ELSE state END WHERE order_id=?",Date.now()+60000*2**Math.min(job.attempts,8),String(error.message).slice(0,300),job.order_id);
+    }
+  } finally {invoicing=false;}
+}
+if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>invoiceNext().catch(()=>console.error('Error en la facturación ARCA')),60000).unref();
+const arcaPanel=()=>{
+  if(!key) return '<h2>Factura electrónica (ARCA)</h2><p>Requiere DATA_KEY.</p>';
+  const cert=arcaGet('cert');let info=null;try{info=cert&&arca.certInfo(cert);}catch{}
+  const rows=all('SELECT i.*,o.cents,o.state ostate,u.email FROM arca_invoices i JOIN orders o ON o.id=i.order_id JOIN users u ON u.id=o.user_id ORDER BY i.created DESC LIMIT 20');
+  return `<h2>Factura electrónica (ARCA)</h2><p>Ambiente: <b>${arcaEnv==='prod'?'producción':'homologación (pruebas)'}</b> · CUIT: ${esc(env.ARCA_CUIT||'falta ARCA_CUIT')} · Punto de venta: ${esc(env.ARCA_PTO_VTA||'falta ARCA_PTO_VTA')} · Certificado: ${info?'vence '+esc(info.validTo):'no cargado'} · Estado: <b>${arcaReady()?'activa':'inactiva'}</b></p>
+    <p class="small">1. <a href="/admin/arca.csr">Descargá el pedido de certificado (CSR)</a> y subilo en ARCA → Administrador de Certificados Digitales. 2. Pegá acá el certificado que te devuelve ARCA.</p>
+    ${post('/admin/arca/certificado','<label>Certificado de ARCA (.crt, texto que empieza con -----BEGIN CERTIFICATE-----)<textarea name="cert" required></textarea></label>'+button('Guardar certificado'))}
+    ${arcaReady()?post('/admin/arca/probar',button('Probar conexión con ARCA')):''}
+    ${table(['Pedido','Correo','Importe','Estado','Comprobante','CAE','Error'],rows.map(r=>[esc(r.order_id.slice(0,8)),esc(r.email),ars(r.cents),esc(r.state==='ok'&&r.ostate==='refunded'?'Devuelta: hacé la nota de crédito C':r.state),r.nro?`C ${String(env.ARCA_PTO_VTA).padStart(5,'0')}-${String(r.nro).padStart(8,'0')}`:'—',esc(r.cae||'—'),esc(r.error||'')]))}`;
+};
 // Recordatorio único a quien empezó a pagar y no terminó: entre 1 y 24 horas después, una sola vez por pedido.
 db.exec('CREATE TABLE IF NOT EXISTS pending_reminders(order_id TEXT PRIMARY KEY,sent TEXT NOT NULL)');
 async function remindPending(now=Date.now()){
@@ -1004,6 +1044,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       <p class="muted small">Conteos de eventos: una persona puede generar varias visitas o vistas previas.</p>
       <h2>Eventos de conversión</h2>${table(['Servicio','Evento','Cantidad'],metrics.map(r=>[esc(r.slug),esc(r.kind),r.quantity]))}
       <h2>Google Ads: conversiones</h2><p>${adsFeedToken()?`Carga programada en Google Ads (Objetivos → Conversiones → Cargas → Programar, origen HTTPS): <code>${esc(origin)}/conversiones/${esc(adsFeedToken())}.csv</code>. Ventas con clic de Google en los últimos 90 días: ${one("SELECT COUNT(*) n FROM orders WHERE gclid IS NOT NULL AND state='ready' AND mode=? AND internal=0 AND COALESCE(test,0)=0",mode).n}.`:'Requiere DATA_KEY.'}</p>
+      ${arcaPanel()}
       <h2>Solicitudes de arrepentimiento</h2>${table(['Código','Pedido','Correo','Contenido entregado','Estado','Acción'],requests.map(r=>[esc(r.id),esc(r.reference),esc(r.email),esc(r.accessed_at?.slice(0,16).replace('T',' ')||'No'),esc(r.status),r.status==='received'?post('/admin/arrepentimiento',`<input type="hidden" name="id" value="${esc(r.id)}">`+button('Marcar atendida')):'—']))}`);
   }
   if(method==='POST'&&path==='/admin/pedido/prueba'){
@@ -1016,6 +1057,30 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     sql('UPDATE events SET internal=? WHERE id IN (?,?,?)',t,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
     sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'pedido',`${o.id}: ${t?'marcado como prueba':'vuelve a contar'}`,time());
     return redirect(res,'/admin');
+  }
+  if(path==='/admin/arca.csr'||path.startsWith('/admin/arca/')){
+    if(!admin(user)) fail(403,'Área restringida.');
+    if(!key) fail(409,'Requiere DATA_KEY.');
+    if(method==='GET'&&path==='/admin/arca.csr'){
+      if(!env.ARCA_CUIT) fail(409,'Falta ARCA_CUIT en la configuración del servidor.');
+      res.setHeader('Content-Disposition','attachment; filename="categoriaclara.csr"');
+      return plain(res,200,arca.csr(arcaKey(),{cuit:env.ARCA_CUIT,org:release.business||'Categoria Clara',alias:'categoriaclara'}),'application/pkcs10');
+    }
+    if(method==='POST'&&path==='/admin/arca/certificado'){
+      const v=await form(req);
+      const pem=String(v.cert||'').trim();
+      let ok=false;try{ok=new X509Certificate(pem).checkPrivateKey(createPrivateKey(arcaKey()));}catch{}
+      if(!ok) fail(422,'Ese certificado no corresponde al pedido (CSR) generado por este servidor.');
+      arcaSet('cert',pem+'\n');sql("DELETE FROM arca_config WHERE k LIKE 'ticket:%'");
+      sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'arca','certificado cargado',time());
+      return redirect(res,'/admin');
+    }
+    if(method==='POST'&&path==='/admin/arca/probar'){
+      await form(req);
+      let msg;try{msg=`Conexión correcta. Último comprobante C autorizado en el punto de venta ${esc(env.ARCA_PTO_VTA)}: ${await arca.ultimo({t:await arcaTicket(),cuit:env.ARCA_CUIT,ptoVta:Number(env.ARCA_PTO_VTA),env:arcaEnv})}.`;}catch(error){msg='Error: '+esc(error.message);}
+      return show('ARCA',`<h1>Prueba de ARCA</h1><section class="panel"><p>${msg}</p><a href="/admin">Volver</a></section>`);
+    }
+    fail(404,'No encontrado.');
   }
   if(method==='POST'&&['/admin/precio','/admin/cupon','/admin/cupon/estado'].includes(path)){
     if(!admin(user)) fail(403,'Área restringida.');

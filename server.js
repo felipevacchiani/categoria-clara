@@ -317,11 +317,11 @@ async function sweepPending(){
   for(const order of all("SELECT * FROM orders WHERE state='pending' AND mode=? AND created>? ORDER BY created DESC LIMIT 50",mode,since))
     await syncOrder(order).catch(()=>console.error('Error al consultar un pago pendiente'));
 }
-function sendMail(to,subject,text,id) {
+function sendMail(to,subject,text,id,replyTo) {
   const headers={Authorization:'Bearer '+env.RESEND_KEY,'Content-Type':'application/json'};
   if(id) headers['Idempotency-Key']=id;
   return fetch('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(10000),redirect:'error',headers,
-    body:JSON.stringify({from:env.MAIL_FROM,to:[to],subject,text})});
+    body:JSON.stringify({from:env.MAIL_FROM,to:[to],subject,text,...(replyTo?{reply_to:replyTo}:{})})});
 }
 async function mailLink(to,subject,text,url,id) {
   if(env.RESEND_KEY&&env.MAIL_FROM){
@@ -1045,6 +1045,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       <h2>Eventos de conversión</h2>${table(['Servicio','Evento','Cantidad'],metrics.map(r=>[esc(r.slug),esc(r.kind),r.quantity]))}
       <h2>Google Ads: conversiones</h2><p>${adsFeedToken()?`Carga programada en Google Ads (Objetivos → Conversiones → Cargas → Programar, origen HTTPS): <code>${esc(origin)}/conversiones/${esc(adsFeedToken())}.csv</code>. Ventas con clic de Google en los últimos 90 días: ${one("SELECT COUNT(*) n FROM orders WHERE gclid IS NOT NULL AND state='ready' AND mode=? AND internal=0 AND COALESCE(test,0)=0",mode).n}.`:'Requiere DATA_KEY.'}</p>
       ${arcaPanel()}
+      <h2>Enviar un correo desde el sitio</h2>${post('/admin/correo','<label>Para<input name="to" type="email" required maxlength="254"></label><label>Asunto<input name="subject" required maxlength="200"></label><label>Texto<textarea name="body" required maxlength="8000" rows="10"></textarea></label><p class="muted small">Sale desde '+esc(env.MAIL_FROM||'el correo del sitio')+'; las respuestas llegan a soporte@categoriaclara.com.ar.</p>'+button('Enviar correo'))}
       <h2>Solicitudes de arrepentimiento</h2>${table(['Código','Pedido','Correo','Contenido entregado','Estado','Acción'],requests.map(r=>[esc(r.id),esc(r.reference),esc(r.email),esc(r.accessed_at?.slice(0,16).replace('T',' ')||'No'),esc(r.status),r.status==='received'?post('/admin/arrepentimiento',`<input type="hidden" name="id" value="${esc(r.id)}">`+button('Marcar atendida')):'—']))}`);
   }
   if(method==='POST'&&path==='/admin/pedido/prueba'){
@@ -1057,6 +1058,19 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     sql('UPDATE events SET internal=? WHERE id IN (?,?,?)',t,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
     sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'pedido',`${o.id}: ${t?'marcado como prueba':'vuelve a contar'}`,time());
     return redirect(res,'/admin');
+  }
+  // Correo puntual desde el dominio del sitio (respuestas a soporte@), para contactos comerciales. Queda en el registro del panel.
+  if(method==='POST'&&path==='/admin/correo'){
+    if(!admin(user)) fail(403,'Área restringida.');
+    limit(req,'admin-mail',20);
+    const v=await form(req);
+    const to=String(v.to||'').trim().toLowerCase(), subject=String(v.subject||'').trim().slice(0,200), body=String(v.body||'').replace(/\r\n/g,'\n').trim().slice(0,8000);
+    if(!validEmail(to)||!subject||!body) fail(422,'Revisá el destinatario, el asunto y el texto.');
+    if(!env.RESEND_KEY||!env.MAIL_FROM) fail(409,'El correo del sitio no está configurado.');
+    const r=await sendMail(to,subject,body,'admin-'+hash(to+subject+body).slice(0,32),'soporte@categoriaclara.com.ar').catch(()=>null);
+    if(!r?.ok) fail(502,'No se pudo enviar el correo. Probá de nuevo en unos minutos.');
+    sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'correo',`${to}: ${subject}`,time());
+    return show('Correo enviado',`<h1>Correo enviado</h1><section class="panel"><p>Le enviamos «${esc(subject)}» a ${esc(to)} desde ${esc(env.MAIL_FROM)}. Las respuestas llegan a soporte@categoriaclara.com.ar.</p><a href="/admin">Volver</a></section>`);
   }
   if(path==='/admin/arca.csr'||path.startsWith('/admin/arca/')){
     if(!admin(user)) fail(403,'Área restringida.');

@@ -25,7 +25,7 @@ serviceForm?.addEventListener('input', () => {
   navigator.sendBeacon('/eventos/inicio', new URLSearchParams({slug, origen: serviceForm.elements.origen?.value || 'ficha'}));
 }, {once:true});
 
-if(serviceForm && !serviceForm.querySelector('input[type=hidden]')){
+if(serviceForm && !serviceForm.querySelector('input[type=hidden]:not([name=origen])')){
   const storeKey = 'gc:' + serviceForm.getAttribute('action');
   try {
     const saved = JSON.parse(sessionStorage.getItem(storeKey) || 'null');

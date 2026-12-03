@@ -203,37 +203,47 @@ export function evaluateLiquidacion(x) {
   return lines;
 }
 
-// Vista previa gratis: cuántos conceptos te corresponden y un concepto de muestra con su importe exacto,
-// para que se vea el nivel de detalle. El total queda tapado y sin dígitos: es lo que se paga.
-const oculto = () => '$ ██.███.███';
-// Conceptos que más se olvidan en los recibos de liquidación final. En la vista previa se nombran (sin importe)
-// para que la persona sepa qué buscar en su recibo; el importe de cada uno queda en el informe.
+// Vista previa gratis (oferta desde 2/12/2026): el total estimado (en mano, bruto y descuentos) es gratis.
+// Lo que se paga es el detalle: cuánto vale cada concepto, cómo se calcula, su base legal y la tabla para el recibo.
+// Conceptos que más se olvidan en los recibos de liquidación final: se nombran (sin importe) para que la persona sepa qué buscar.
 const OLVIDADOS = [/^Vacaciones no gozadas/, /^SAC sobre vacaciones/, /^Integración del mes/, /^SAC sobre preaviso/, /^SAC sobre integración/];
 const nombreConcepto = l => l.slice(2, l.indexOf(':')).replace(/^SAC /, 'Aguinaldo ').replace(/ \(art\. \d+\)$/, '');
+const importe = (lines, re) => (lines.find(l => re.test(l))?.match(/\$\s?[\d.]+,\d{2}/) || [])[0]?.replace(/\s/, '\u00a0') || '';
 
 export function liquidacionTeaser(lines) {
   const conceptos = lines.slice(0, lines.findIndex(l => l.startsWith('- Total bruto'))).filter(l => l.startsWith('- ') && /: \$/.test(l));
-  const neto = Number((lines[0].match(/estimada es de \$\s?([\d.]+),(\d{2}) en mano/) || [])[1]?.replace(/\./g, ''));
-  const aFavor = /^Resultado: te habrían pagado/.test(lines[0]);
-  const muestra = conceptos[0] ? conceptos[0].slice(2).replace(/\.\s+(.*?)\.?$/, ' ($1)') : '';
   const olvidados = conceptos.filter(l => OLVIDADOS.some(r => r.test(l.slice(2)))).map(nombreConcepto);
   const lista = olvidados.length > 1 ? `${olvidados.slice(0, -1).join(', ')} y ${olvidados.at(-1)}` : olvidados[0];
+  const neto = importe(lines, /^- Total a cobrar estimado/), bruto = importe(lines, /^- Total bruto/), desc = importe(lines, /^- Descuentos de ley/);
+  const caso = (lines[1].match(/^Caso: (.*?)\. Ingreso (\S+), egreso (\S+)\. Antigüedad: (.*)\.$/) || []);
+  const veredicto = /^Resultado: te habrían pagado/.test(lines[0]) ? 'a_favor' : /^Resultado: cobraste/.test(lines[0]) ? 'en_contra' : /^Resultado: lo que cobraste/.test(lines[0]) ? 'ok' : null;
+  const pagado = (lines[0].match(veredicto === 'a_favor' ? /y cobraste \$\s?([\d.]+,\d{2})/ : veredicto === 'en_contra' ? /\(\$\s?([\d.]+,\d{2}) contra/ : /cobraste \(\$\s?([\d.]+,\d{2})\)/) || [])[1] || '';
+  const diferencia = veredicto === 'a_favor' ? (lines[0].match(/pagado \$\s?([\d.]+,\d{2}) de menos/) || [])[1] : '';
   return {
-    headline: aFavor ? `Detectamos una diferencia a tu favor en tu liquidación. Te corresponden ${conceptos.length} conceptos.`
-      : `Detectamos ${conceptos.length} conceptos que te tienen que pagar.${olvidados.length ? ` ${olvidados.length} de ellos están entre los que más se olvidan en los recibos.` : ''}`,
-    cta: 'Ver cuánto vale cada concepto',
+    layout: 'total',
+    headline: veredicto === 'a_favor' ? 'Según tus datos, te habrían pagado de menos.'
+      : veredicto === 'en_contra' ? 'Según tus datos, cobraste más de lo estimado.'
+      : veredicto === 'ok' ? 'Según tus datos, lo que cobraste coincide con lo estimado.'
+      : 'Este es el total estimado de tu liquidación final.',
+    total: {
+      label: 'Total estimado en mano', neto, bruto, desc,
+      ...(diferencia ? { extra: ['Diferencia a tu favor', '$\u00a0' + diferencia] } : pagado ? { extra: ['Cobraste', '$\u00a0' + pagado] } : {})
+    },
+    datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
+    cta: 'Comprar mi informe por {precio}',
     facts: [
-      ...(neto > 0 ? [['Total estimado en mano', oculto()]] : []),
-      ...(aFavor ? [['Comparación con lo que cobraste', 'Hay una diferencia a tu favor']]
-        : /^Resultado: cobraste/.test(lines[0]) ? [['Comparación con lo que cobraste', 'Cobraste más de lo estimado']]
-        : /^Resultado: lo que cobraste/.test(lines[0]) ? [['Comparación con lo que cobraste', 'Coincide con lo que te corresponde']] : []),
-      ['Conceptos que te corresponden', `${conceptos.length}. Cuánto vale cada uno, cómo se calcula y su base legal están en el informe.`],
-      ...(olvidados.length ? [['Los que más se olvidan, y en tu caso te corresponden', `${lista}. Buscalos en tu recibo: si alguno no está, te estarían pagando de menos.`]] : []),
-      ...(muestra ? [['Muestra de tu informe (1 de ' + conceptos.length + ')', muestra]] : []),
+      ['Conceptos que te corresponden', `${conceptos.length}. El informe muestra cuánto vale cada uno, cómo se calcula y su base legal.`],
+      ...(olvidados.length ? [['Los que más se olvidan en los recibos', `${lista}. Si alguno no está en tu recibo, te estarían pagando de menos.`]] : []),
       ...(lines.some(l => l.startsWith('- Revisá el tope')) ? [['Tope de tu convenio', 'Con tu sueldo, el tope del convenio podría bajar la indemnización. El informe te dice dónde buscarlo; si lo tenés, cargalo y recalculá.']] : []),
       ['Plazo de pago', '4 días hábiles desde el egreso']
     ],
-    includes: [aFavor ? 'Cuánta plata te deben y en qué conceptos buscarla' : 'El total exacto a cobrar en mano y el bruto', 'Cada concepto con su importe, en una tabla con una columna para anotar lo que dice tu recibo y ver qué falta', 'La base legal de cada concepto (Ley de Contrato de Trabajo y reforma 2026)', 'Los cambios de la reforma laboral 2026 aplicados a tu caso', 'Qué hacer antes de firmar el recibo y cómo reclamar si no te pagan']
+    includes: [
+      'Cada concepto con su importe: días trabajados, aguinaldo, vacaciones' + (conceptos.some(l => /preaviso/.test(l)) ? ', preaviso, integración' : '') + (conceptos.some(l => /art\. 245/.test(l)) ? ' e indemnización' : ''),
+      'Cómo se calcula cada uno, con tus fechas y tu sueldo',
+      'La base legal de cada concepto (Ley de Contrato de Trabajo, con la Ley 27.802)',
+      'Una tabla para anotar lo que dice tu recibo y ver qué falta',
+      veredicto === 'a_favor' ? 'En qué conceptos buscar la diferencia y cómo reclamarla' : 'Qué controlar antes de firmar el recibo y cómo reclamar gratis si no te pagan'
+    ]
   };
 }
 

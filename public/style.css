@@ -145,3 +145,28 @@ td form input{max-width:9rem}
   body:has(.sticky-cta){padding-bottom:4.5rem}
 }
 .bridge{margin:1.25rem 0;max-width:none}
+/* Liquidación (2/12/2026): oferta explícita, total gratis, muestra del informe y confirmación antes de Mercado Pago */
+.offer-line{display:inline-block;margin:.9rem 0 0;padding:.35rem .7rem;border-left:3px solid var(--accent);background:var(--accent-soft);font-weight:600;color:var(--ink);border-radius:0 .3rem .3rem 0}
+.svc-head .offer-line+.cta-top{display:block;max-width:22rem}
+.total-card{background:var(--ink);color:#f3eee5;border-radius:.6rem;padding:1.3rem 1.3rem 1rem;margin:1rem 0 1.5rem;max-width:40rem;border-bottom:4px solid var(--accent)}
+.total-label{margin:0;font-size:.9rem;color:#d9d2c5;display:flex;align-items:center;gap:.6rem}
+.free{background:var(--accent);color:var(--ink);font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:.1rem .45rem;border-radius:.25rem}
+.total-amount{font-family:var(--serif);font-size:clamp(2.1rem,9vw,3rem);font-weight:700;letter-spacing:-.02em;color:#fffaf0;margin:.1rem 0 .6rem;font-variant-numeric:tabular-nums;line-height:1.1}
+.total-rows{display:grid;grid-template-columns:1fr auto;gap:.3rem 1rem;margin:0;padding:.7rem 0 0;border-top:1px solid rgba(255,255,255,.18);font-variant-numeric:tabular-nums}.total-rows dt{color:#d9d2c5}.total-rows dd{margin:0;text-align:right}.total-rows b{color:var(--accent)}
+.total-card details.used{margin-top:.9rem;font-size:.9rem}.used summary{cursor:pointer;color:#d9d2c5}.used .facts{margin:.6rem 0}.used .facts dt{color:#bfb8ab}.used a{color:var(--accent)}
+.offer{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--accent);border-radius:.6rem;padding:1.3rem;max-width:40rem}
+.offer h2{margin:.2rem 0 .5rem;font-size:1.45rem}.offer .price{margin-top:1rem}.offer .cta-top{max-width:none;margin:.4rem 0}
+details.sample{margin:1rem 0;border:1px solid var(--border);border-radius:.45rem;background:#fff}details.sample summary{cursor:pointer;padding:.7rem .9rem;font-weight:650;color:var(--accent-ink)}details.sample .sheet{margin:0 .9rem .9rem}
+.sheet{background:#fff;border:1px solid var(--line);border-radius:.3rem;box-shadow:0 18px 36px -26px rgba(22,24,29,.6);overflow:hidden;font-size:.9rem;margin:1rem 0}
+.sheet-band{background:var(--ink);color:#fffaf0;padding:.6rem .8rem;border-bottom:3px solid var(--accent);display:flex;flex-direction:column;gap:.1rem}.sheet-band span{font-family:var(--serif);font-weight:700}.sheet-band em{font-style:normal;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}
+.sheet-body{padding:.8rem .9rem 1rem}.sheet-case{margin:0 0 .6rem;color:var(--muted);font-size:.8rem;border-bottom:1px solid var(--border);padding-bottom:.5rem}
+.sheet h4{font-family:var(--serif);margin:.2rem 0 0;font-size:1.05rem;border-left:3px solid var(--accent);padding-left:.5rem}
+.sheet-amount{font-family:var(--serif);font-size:1.5rem;font-weight:700;margin:.2rem 0;font-variant-numeric:tabular-nums}
+.sheet-formula{margin:.2rem 0;font-variant-numeric:tabular-nums;background:var(--paper);padding:.35rem .5rem;border-radius:.25rem}.sheet-law{margin:.4rem 0 .7rem;color:var(--muted);font-size:.82rem}
+.sheet-table{font-size:.8rem;font-variant-numeric:tabular-nums}.sheet-table th,.sheet-table td{padding:.35rem .3rem;white-space:normal}.sheet-table td.blank{border-bottom:1px dashed var(--line);min-width:4.5rem}
+.scope{max-width:40rem}.scope h2{font-size:1.3rem}
+.confirm{max-width:40rem;border-top:4px solid var(--ink);margin-top:1.5rem}.confirm h2{font-size:1.4rem;margin-top:0}
+.confirm button[value=order]{width:100%;background:var(--accent);color:var(--ink);font-weight:700;padding:.95rem 1rem;margin-top:.4rem}
+#comprar,#calcular{scroll-margin-top:1rem}
+.method{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem}.method>div{background:var(--surface);border:1px solid var(--border);border-radius:.5rem;padding:1.1rem}.method h3{margin:0 0 .3rem;font-size:1.1rem}.method p{margin:0;color:var(--muted)}
+.aside h2+.muted{margin-top:-.4rem}

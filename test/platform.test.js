@@ -142,19 +142,15 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   assert.doesNotMatch(all({egreso:'2026-11-30'}),/Integración del mes/);
   assert.throws(()=>evaluate(liq,{...base,egreso:'2018-01-01'}),/posterior/);
   const teaser=liq.teaser(evaluate(liq,base).lines);
-  assert.equal(teaser.facts[0][0],'Total estimado en mano');
-  assert.equal(teaser.facts[0][1],'$ ██.███.███'); // total tapado, sin orden de magnitud
-  assert.match(teaser.headline,/^Detectamos 9 conceptos/);
-  assert.equal(teaser.cta,'Ver cuánto vale cada concepto');
-  assert.match(teaser.facts[1][1],/^9\. Cuánto vale cada uno/);
-  assert.doesNotMatch(teaser.facts[1][1],/indemnización/);
-  // Nombra (sin importe) los conceptos que más se olvidan y que en este caso corresponden.
-  assert.match(teaser.headline,/5 de ellos están entre los que más se olvidan/);
-  assert.match(teaser.facts[2][1],/^Vacaciones no gozadas, Aguinaldo sobre vacaciones no gozadas, Aguinaldo sobre preaviso, Integración del mes de despido y Aguinaldo sobre integración\./);
-  assert.doesNotMatch(teaser.facts[2][1],/\$/);
-  assert.deepEqual(teaser.facts[3][0],'Muestra de tu informe (1 de 9)');
-  assert.match(teaser.facts[3][1],/^Días trabajados del mes: \$ [\d.]+,\d{2} \(/);
-  assert.equal((JSON.stringify(teaser).match(/,\d{2}/g)||[]).length,1); // un solo importe exacto: el de la muestra
+  // Oferta desde 2/12/2026: el total estimado es gratis; el detalle por concepto se paga.
+  assert.equal(teaser.layout,'total');
+  assert.match(teaser.total.neto,/^\$\s[\d.]+,\d{2}$/);
+  assert.match(teaser.total.bruto,/^\$\s[\d.]+,\d{2}$/);
+  assert.equal(teaser.cta,'Comprar mi informe por {precio}');
+  assert.match(teaser.facts[0][1],/^9\. El informe muestra cuánto vale cada uno/);
+  assert.match(teaser.facts[1][1],/^Vacaciones no gozadas, Aguinaldo sobre vacaciones no gozadas, Aguinaldo sobre preaviso, Integración del mes de despido y Aguinaldo sobre integración\./);
+  assert.doesNotMatch(JSON.stringify(teaser.facts),/\$/); // el importe de cada concepto queda en el informe
+  assert.deepEqual(teaser.datos[2],['Antigüedad','7 años y 8 meses']);
   // Sueldo alto sin tope cargado: avisa revisar el tope (umbral 1,5 RIPTE), sin aplicarlo.
   const alto=evaluate(liq,{...base,sueldo:'4.000.000'}).lines;
   assert.match(alto.join('\n'),/Revisá el tope de tu convenio/);
@@ -332,7 +328,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.doesNotMatch(await avisos('2026-12-02'),/Usaste el/); // no se repite
   out=await avisos('2027-01-20');
   assert.match(out,/La recategorización del Monotributo vence el 05\/02\/2027/);
-  assert.match(out,/Tu acceso a Mi facturación está por vencer/); // el pase de caro vence en menos de 15 días
+  // El pase de caro (comprado hace 300 días) vence en unos 65 días: 55 días después de hoy le quedan menos de 15.
+  assert.match(await avisos(new Date(Date.now()+55*86400000).toISOString().slice(0,10)),/Tu acceso a Mi facturación está por vencer/);
   assert.equal((await get('/portal.js')).status,200);
   const tabla=await (await get('/tabla.json')).json();
   assert.equal(tabla.categorias.length,11); assert.equal(tabla.categorias[0].cat,'A'); assert.ok(tabla.recategorizacion.vence);

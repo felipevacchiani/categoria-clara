@@ -113,29 +113,44 @@ pitch.monotributocheck = {
 // ---- Trabajo: liquidación final (pago) y aguinaldo (gratis) ----
 pitch['liquidacion-final'] = {
   title: 'Liquidación final',
+  h1: 'Calculadora de liquidación final',
   seoTitle: 'Calculadora de liquidación final e indemnización por despido 2026',
-  seoDescription: 'Calculá gratis tu liquidación final por despido o renuncia con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Verificá si te pagaron bien.',
-  tagline: 'Si te despidieron o renunciaste, calculá cuánto te corresponde con la reforma laboral 2026 y, si ya cobraste, verificá si te pagaron bien: indemnización, preaviso, vacaciones y aguinaldo.',
+  seoDescription: 'Calculá gratis el total de tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
+  tagline: 'Si renunciaste o te despidieron, calculá cuánto te tienen que pagar, con la reforma laboral 2026. Si ya cobraste, fijate si te pagaron bien.',
+  offer: 'Total estimado gratis. Informe en PDF opcional por {precio}.',
+  formCta: 'Calcular mi total gratis',
   placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
+  free: [
+    'El total estimado en mano, el bruto y los descuentos',
+    'Si ya cobraste: si te pagaron de menos y por cuánto',
+    'Qué conceptos te corresponden y cuáles se olvidan más'
+  ],
   includes: [
-    'El total a cobrar en mano y el bruto, con horas extra, comisiones y premios',
-    'Si ya cobraste: cuánto te deben y en qué conceptos buscar la diferencia',
     'Cada concepto con su importe: días trabajados, aguinaldo, vacaciones, preaviso, integración e indemnización',
-    'La base de la indemnización según la Ley 27.802 (reforma laboral 2026), con tope de convenio y piso del 67%',
-    'Qué controlar antes de firmar el recibo y cómo reclamar gratis si no te pagan',
-    'PDF para guardar o llevar a un abogado o al sindicato'
+    'Cómo se calcula cada uno, con tus fechas y tu sueldo',
+    'La base legal de cada concepto (Ley de Contrato de Trabajo, con la Ley 27.802)',
+    'Una tabla para anotar lo que dice tu recibo y ver qué falta',
+    'Qué controlar antes de firmar y cómo reclamar gratis si no te pagan'
   ],
   steps: [
-    ['Cargá tu caso', 'Cómo terminó la relación, fechas, tu sueldo y adicionales, y lo que cobraste si ya te pagaron.'],
-    ['Mirá qué te corresponde gratis', 'Te mostramos el total aproximado, qué conceptos te corresponden y si te pagaron de menos.'],
-    ['Pagá y descargá el informe', 'Dejás tu correo, pagás con Mercado Pago y descargás el PDF con cada importe al instante.']
+    ['Cargá tu caso', 'Cómo terminó la relación, las fechas, tu sueldo y, si ya cobraste, cuánto te pagaron. Sin datos personales.'],
+    ['Mirá tu total gratis', 'Te mostramos el total estimado en mano y, si ya cobraste, si te pagaron de menos.'],
+    ['Si querés el detalle, comprá el PDF', 'Pagás con Mercado Pago y descargás el informe al instante, con cada concepto, su cálculo y su base legal.']
+  ],
+  method: [
+    ['Ley vigente', 'Usamos la Ley de Contrato de Trabajo 20.744 con los cambios de la Ley 27.802 (reforma laboral, vigente desde el 6/3/2026).'],
+    ['Concepto por concepto', 'Días trabajados, aguinaldo proporcional, vacaciones no gozadas, preaviso, integración del mes e indemnización por antigüedad, cada uno con su fórmula y su artículo.'],
+    ['Descuentos de ley', 'El 17% (jubilación, PAMI y obra social) se descuenta solo de los conceptos remunerativos. Los indemnizatorios no llevan descuentos.'],
+    ['Límites', 'Es una estimación con los datos que cargás. No incluye adicionales propios de tu convenio ni multas, y no reemplaza la consulta con un abogado laboralista.']
   ],
   faq: [
+    ['¿Qué es gratis y qué se paga?', 'El total estimado es gratis: en mano, bruto y descuentos, y si ya cobraste, si te pagaron de menos. El informe en PDF es opcional y trae cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
     ['¿Qué cambió con la reforma laboral?', 'Desde la Ley 27.802 (marzo 2026), la indemnización por antigüedad se calcula sobre el mejor sueldo mensual, normal y habitual, sin aguinaldo, vacaciones ni premios no mensuales. Si hay tope de convenio, la base no puede bajar del 67% del sueldo. En el período de prueba ya no corresponde preaviso.'],
     ['¿Cuánto tiempo tiene el empleador para pagar?', 'Cuatro días hábiles desde el egreso. El certificado de trabajo se entrega dentro de los 30 días.'],
     ['¿Sirve si renuncié?', 'Sí. Al renunciar no hay indemnización, pero te corresponden los días trabajados, el aguinaldo proporcional y las vacaciones no gozadas.'],
-    ['¿Qué no incluye el cálculo?', 'Horas extra, comisiones variables, adicionales particulares de tu convenio y reclamos judiciales. Para esos casos, el informe te sirve de base para consultar a un abogado.'],
-    ['¿Tengo que dar mis datos personales?', 'No. Solo fechas y montos. Para comprar dejás tu correo y pagás con Mercado Pago.']
+    ['¿Incluye horas extra y comisiones?', 'Sí: si las cobrás, cargás su promedio mensual y se suman a cada concepto. Lo que no incluye son los adicionales propios de tu convenio, las multas y los reclamos judiciales.'],
+    ['¿Cómo recibo el informe?', 'Pagás con Mercado Pago y descargás el PDF apenas se acredita el pago. También te llega el enlace por correo. No hace falta crear una cuenta.'],
+    ['¿Tengo que dar mis datos personales?', 'No. Solo fechas y montos. Para comprar el informe dejás tu correo.']
   ],
   mock: ['Total a cobrar', 'Concepto por concepto', 'Indemnización art. 245', 'Antes de firmar']
 };

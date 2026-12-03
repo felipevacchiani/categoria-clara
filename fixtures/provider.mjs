@@ -1,9 +1,11 @@
 // Test-only process preload. Production imports no fixture.
+import {fakeIdecor,IDECOR_HOST} from './idecor.mjs';
 const reference=new Map();
 let approval;
 let approvedRequests=0;
 globalThis.fetch=async (address,options)=>{
   const url=new URL(address);
+  if(url.hostname===IDECOR_HOST) return fakeIdecor(address);
   if(url.hostname!=='api.mercadopago.com') throw Error('Unexpected test provider: '+url.hostname);
   if(url.pathname==='/checkout/preferences'){
     const order=JSON.parse(options.body);

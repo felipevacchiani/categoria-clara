@@ -12,6 +12,9 @@ import {validSignature,matchesPayment} from '../payments.js';
 import {pdf} from '../pdf.js';
 
 import {setIndices} from '../indices.js';
+import {installIdecor} from '../fixtures/idecor.mjs';
+import {evaluatePropiedad,propiedadTeaser,nomenclaturaLegible} from '../propiedad.js';
+installIdecor();
 setIndices({icl:[['2026-06-01',33.5],['2026-09-01',36.03],['2026-11-23',37.7]],ipc:[['2026-06',11826.4103],['2026-07',12076.3937],['2026-08',12276.766],['2026-09',12514.1508],['2026-10',12785.9321]]});
 const formValues={
   'multaradar':{zona:'Córdoba',consulta:'2026-01-01',intervalo:'10'},
@@ -39,16 +42,49 @@ const formValues={
   'herencia-check':{zona:'Córdoba',bienes:'3',tasas:'1000',otras:'2000'},
   'seguro-check':{riesgo:'hogar',primaA:'5000',primaB:'4000',franquiciaA:'2500',franquiciaB:'3000'},
   'envio-reclamo':{tipo:'no_entregado',empresa:'Operador A',promesa:'2026-01-01',revision:'2026-01-07',hechos:'Sin entrega.',pedido:'entrega',envio:'2026-01-08',plazo:'10'},
-  'consumo-defensa':{tipo:'garantia',empresa:'Local A',fecha:'2026-01-01',hechos:'Se entregó con una falla.',pedido:'reposición',envio:'2026-01-05',plazo:'10'}
+  'consumo-defensa':{tipo:'garantia',empresa:'Local A',fecha:'2026-01-01',hechos:'Se entregó con una falla.',pedido:'reposición',envio:'2026-01-05',plazo:'10'},
+  'propiedad-cordoba':{dato:'11-01-01-99-99-001-001'}
 };
-const expected=['2026-01-11','20.','4.000','Diferencia','90.','conviene la oferta','540.566,91','US$ 132,83','pagás','usaste el 81% del tope de la categoría C','14 dígitos','subís de la categoría C a la D','12.000.000,00','397.826,09','126.000','1980','España','menor','EEUU','Madre','Se canceló','25.00%','3.000','-','6 días','reposición'];
+const expected=['2026-01-11','20.','4.000','Diferencia','90.','conviene la oferta','540.566,91','US$ 132,83','pagás','usaste el 81% del tope de la categoría C','14 dígitos','subís de la categoría C a la D','12.000.000,00','397.826,09','126.000','1980','España','menor','EEUU','Madre','Se canceló','25.00%','3.000','-','6 días','reposición','8256-F3'];
 for(const [i, service] of services.entries()){
-  test(service.name+' procesa y valida sus datos',()=>{
-    const {lines}=evaluate(service,formValues[service.slug]);
+  test(service.name+' procesa y valida sus datos',async()=>{
+    const {lines}=await evaluate(service,formValues[service.slug]);
     assert.ok(lines.join(' ').includes(expected[i]));
     assert.throws(()=>evaluate(service,{}),/Completá/);
   });
 }
+test('Informe de propiedad: catastro, valuación, zonificación, alertas y fuentes caídas',async()=>{
+  const ahora=()=>'28/11/2026 10:00';
+  const capital=(await evaluatePropiedad({dato:'110199999999'},{ahora})).join('\n');
+  assert.match(capital,/^Resultado: parcela urbana edificada en Córdoba, MZ 1 LT 1\./);
+  assert.match(capital,/Nomenclatura catastral: 11-01-01-99-99-001-001/);
+  assert.match(capital,/Terreno: 300 m²/);
+  assert.match(capital,/Valuación fiscal total: \$\s40\.000\.000,00, vigente desde el 07\/11\/2026/);
+  assert.match(capital,/FOS 60%/);
+  assert.match(capital,/Altura máxima: 10,5 m \(planta baja \+ 2 pisos\)/);
+  assert.match(capital,/patrón IIb/);
+  assert.match(capital,/Consultado el 28\/11\/2026 10:00 \(hora de Córdoba\)/);
+  assert.match(capital,/No es el valor de mercado/);
+  assert.match(capital,/QUÉ NO INCLUYE/);
+  for(const line of capital.split('\n')) assert.match(line,/^[\x20-\x7e\xa0-\xff]*$/);
+  // La vista previa confirma la parcela pero no adelanta valuación ni zonificación.
+  const teaser=propiedadTeaser(capital.split('\n'));
+  assert.equal(teaser.facts[0][1],'Parcela urbana edificada en Córdoba, MZ 1 LT 1');
+  assert.doesNotMatch(JSON.stringify(teaser),/40\.000\.000|F3|60%/);
+  // Interior: sin zonificación y con alerta de baldío.
+  const interior=(await evaluatePropiedad({dato:'260199999999'},{ahora})).join('\n');
+  assert.doesNotMatch(interior,/ZONIFICACIÓN/);
+  assert.match(interior,/figura como baldía/);
+  // Si la zonificación no responde, el informe lo dice y no estima.
+  const sinZonas=(await evaluatePropiedad({dato:'110188888888'},{ahora})).join('\n');
+  assert.match(sinZonas,/No se pudo consultar la zonificación/);
+  assert.doesNotMatch(sinZonas,/FOS/);
+  await assert.rejects(evaluatePropiedad({dato:'110100000000'}),/no responde en este momento/);
+  await assert.rejects(evaluatePropiedad({dato:'110177777777'}),/No encontramos una parcela con esa cuenta/);
+  await assert.rejects(evaluatePropiedad({dato:'12-34'}),/Revisá el dato/);
+  await assert.rejects(evaluatePropiedad({dato:"1' OR 1=1"}),/Revisá el dato/);
+  assert.equal(nomenclaturaLegible('1101010207005005'),'11-01-01-02-07-005-005');
+});
 test('Fechas inexistentes, cargos negativos, duplicados y umbrales inválidos',()=>{
   assert.throws(()=>evaluate(getService('vtv-facil'),{...formValues['vtv-facil'],vence:'2026-02-30'}),/fecha válida/);
   assert.throws(()=>evaluate(getService('expensa-check'),{filas:'Agua | 1 | 2\nagua | 2 | 1'}),/una sola vez/);
@@ -197,7 +233,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const origin=`https://localhost:${port}`;
   const local=`http://127.0.0.1:${port}`;
   const release=join(dir,'release.json');
-  await writeFile(release,JSON.stringify({business:'Titular Prueba',cuit:'20-12345678-9',address:'Calle 1, Córdoba',support:'soporte@example.test',products:{monotributocheck:{cents:1052},'consumo-defensa':{cents:1052},'liquidacion-final':{cents:2052},creditocheck:{cents:3052},'alquiler-claro':{cents:4052},'ganancias-claro':{cents:5052}}}));
+  await writeFile(release,JSON.stringify({business:'Titular Prueba',cuit:'20-12345678-9',address:'Calle 1, Córdoba',support:'soporte@example.test',products:{monotributocheck:{cents:1052},'consumo-defensa':{cents:1052},'liquidacion-final':{cents:2052},creditocheck:{cents:3052},'alquiler-claro':{cents:4052},'ganancias-claro':{cents:5052},'propiedad-cordoba':{cents:6052}}}));
   const env={PATH:process.env.PATH,DB_PATH:join(dir,'data.sqlite'),DATA_KEY:'e'.repeat(64),PORT:String(port),PUBLIC_ORIGIN:origin,RETENTION_DAYS:'30',
     ADMIN_EMAIL:'admin@example.test',RELEASE_FILE:release,MP_ACCESS_TOKEN:'fixture',MP_WEBHOOK_SECRET:'secret',MP_COLLECTOR_ID:'42'};
   const proc=spawn(process.execPath,['server.js','admin'],{env});
@@ -232,7 +268,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(markup,/href="\/servicios\/liquidacion-final"/);
   assert.match(markup,/href="\/servicios\/aguinaldo"[\s\S]*?|Gratis/);
   const sitemap=await (await get('/sitemap.xml')).text();
-  assert.equal(sitemap.match(/<loc>/g).length,47);
+  assert.equal(sitemap.match(/<loc>/g).length,48); // 47 + informe de propiedad
   assert.match(sitemap,/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   const guias=await (await get('/guias')).text(); assert.match(guias,/Guías prácticas/); assert.match(guias,/como-darse-de-alta-en-el-monotributo/); assert.match(guias,/"@type":"ItemList"/);
   const catPage=await (await get('/guias/categorias-monotributo-cuota-mensual')).text(); assert.match(catPage,/class="table cat-table"/); assert.match(catPage,/"@type":"Article"/); assert.match(catPage,/"@type":"BreadcrumbList"/); assert.match(catPage,/Otras guías de Monotributo/);
@@ -346,6 +382,15 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.doesNotMatch(sheet,/antes de vender|contador matriculado/);
   assert.equal((await fetch(local+'/eventos/inicio',{method:'POST',headers:{Origin:origin},body:new URLSearchParams({slug:'monotributocheck',origen:guide})})).status,204);
   assert.equal((await send('/servicios/monotributocheck',{...mono,action:'preview',origen:guide})).status,200);
+
+  // Informe de propiedad: la vista previa consulta el catastro (simulado) y muestra solo la parcela.
+  const casa=await (await send('/servicios/propiedad-cordoba',{dato:'110199999999',action:'preview'})).text();
+  assert.match(casa,/Parcela urbana edificada en Córdoba, MZ 1 LT 1/);
+  assert.doesNotMatch(casa,/40\.000\.000|FOS 60/);
+  const ausente=await send('/servicios/propiedad-cordoba',{dato:'110177777777',action:'preview'});
+  assert.equal(ausente.status,422);
+  assert.match(await ausente.text(),/No encontramos una parcela/);
+  assert.equal((await send('/servicios/propiedad-cordoba',{dato:'110100000000',action:'preview'})).status,422);
 
   // Resultado gratis sin la categoría ni montos
   const teaser=await (await send('/servicios/monotributocheck',{...mono,action:'preview'})).text();

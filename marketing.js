@@ -252,6 +252,34 @@ const creditoCases = [
 ];
 
 // ---- AlquilerClaro ----
+pitch['propiedad-cordoba'] = {
+  title: 'Informe de propiedad en Córdoba',
+  seoTitle: 'Informe de propiedad por cuenta de Rentas o nomenclatura | Córdoba',
+  seoDescription: 'Con la cuenta de Rentas o la nomenclatura catastral: superficie, valuación fiscal vigente y zonificación (FOS, FOT, altura) de una propiedad de Córdoba.',
+  tagline: 'Antes de comprar, vender o tasar: con la cuenta de Rentas o la nomenclatura, todo lo que dice el catastro de la Provincia sobre la propiedad y qué se puede construir.',
+  placeholders: { dato: 'Ej.: 110112345678 o 11-01-01-01-01-001-001' },
+  includes: [
+    'Superficie del terreno y lo construido según Catastro',
+    'Valuación fiscal vigente: total, tierra y mejoras',
+    'En Córdoba Capital: zona, FOS, FOT, altura máxima y usos permitidos',
+    'Alertas: baldío, propiedad horizontal, protección patrimonial',
+    'La fuente y la hora de consulta de cada dato'
+  ],
+  steps: [
+    ['Cargá un dato', 'La cuenta de Rentas o la nomenclatura catastral. Están en el cedulón del Inmobiliario o en la escritura.'],
+    ['Confirmá la propiedad', 'Gratis: te mostramos qué parcela encontramos para que verifiques que es la correcta.'],
+    ['Pagá y descargá', 'Con Mercado Pago, sin crear cuenta. El PDF se arma con datos consultados en ese momento.']
+  ],
+  faq: [
+    ['¿De dónde salen los datos?', 'Del catastro de la Provincia de Córdoba, publicado por IDECOR en Mapas Córdoba, y de las ordenanzas de uso y ocupación del suelo de la Ciudad de Córdoba. Cada dato dice su fuente y la hora de la consulta.'],
+    ['¿Incluye deudas o el titular?', 'No. Esta versión no incluye la deuda del Inmobiliario ni de la tasa municipal, ni el titular, hipotecas o embargos: eso surge del informe de dominio del Registro General.'],
+    ['¿La valuación fiscal es lo que vale la propiedad?', 'No. La fija Catastro para calcular impuestos y suele estar bastante por debajo del valor de mercado.'],
+    ['¿Sirve para departamentos?', 'Sí, con la nomenclatura del edificio. Los datos son de la parcela completa, no de cada unidad.'],
+    ['¿Funciona en el interior?', 'La ficha catastral y la valuación, en toda la provincia. La zonificación, por ahora solo en la ciudad de Córdoba.']
+  ],
+  mock: ['Ficha catastral', 'Valuación fiscal', 'Zonificación', 'Alertas']
+};
+
 pitch['alquiler-claro'] = {
   title: 'Aumento de alquiler',
   seoTitle: 'Calculadora de aumento de alquiler por ICL o IPC 2026',

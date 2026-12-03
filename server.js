@@ -8,7 +8,7 @@ import {dirname,join} from 'node:path';
 import {promisify} from 'node:util';
 import {openDatabase,atomic} from './db.js';
 import {startIndices} from './indices.js';
-import {services,listed as catalog,getService,evaluate,amount} from './services.js';
+import {services,listed as catalog,retired,getService,evaluate,amount} from './services.js';
 import {pitch,cases,site} from './marketing.js';
 import {CONSUMO,ENVIO,VUELO} from './reclamos.js';
 import {matchesPayment,mp,validSignature} from './payments.js';
@@ -759,6 +759,11 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     <section class="block split"><div><h2>Qué incluye tu informe</h2>${checks(info.includes)}</div>${mock(main,info)}</section>
     ${faqHtml(info)}`,{canonical:'/',description:site.description,jsonld:[faqLd(info),{'@context':'https://schema.org','@type':'Organization',name:'Categoría Clara',url:origin,logo:origin+'/icon-512.png',email:'soporte@categoriaclara.com.ar',sameAs:['https://www.instagram.com/categoriaclara/'],areaServed:'AR'},{'@context':'https://schema.org','@type':'WebSite',name:'Categoría Clara',url:origin,inLanguage:'es-AR'}]});
   }
+  // Servicios dados de baja: 410 (Google los saca del índice) con salida a la home.
+  const baja=path.match(/^\/servicios\/([a-z-]+)$/)?.[1];
+  const guiaBaja=path.match(/^\/guias\/([a-z0-9-]+)$/)?.[1];
+  if(method==='GET'&&((baja&&retired.includes(baja))||(guiaBaja&&cases.some(c=>c.path===guiaBaja&&retired.includes(c.service)))))
+    return show('Ya no está disponible','<h1>Este servicio ya no está disponible</h1><section class="panel"><p>Ahora nos enfocamos en la liquidación final, el aguinaldo, el Monotributo y Ganancias.</p><a class="button" href="/">Ir al inicio</a></section>',{status:410});
   const service=shown().find(s=>s.slug===path.match(/^\/servicios\/([a-z-]+)$/)?.[1]);
   if(service){
     const s=service;

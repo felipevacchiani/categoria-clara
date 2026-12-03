@@ -219,7 +219,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(markup,/¿Te pagaron bien la liquidación final\?/);
   assert.match(markup,/href="\/servicios\/monotributocheck"/);
   assert.doesNotMatch(markup,/href="\/servicios\/(alquiler-claro|creditocheck|compras-exterior)"/);
-  assert.equal((await get('/servicios/alquiler-claro')).status,200);
+  assert.equal((await get('/servicios/alquiler-claro')).status,410); // dado de baja
+  assert.equal((await get('/guias/aumento-alquiler-icl')).status,410);
   // Guías → producto: botón tras la introducción, formulario antes del resto del artículo y barra fija
   const guia=await (await get('/guias/me-recategorizaron-de-oficio')).text();
   assert.match(guia,/<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos<\/a>/);
@@ -233,7 +234,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(markup,/href="\/servicios\/liquidacion-final"/);
   assert.match(markup,/href="\/servicios\/aguinaldo"[\s\S]*?|Gratis/);
   const sitemap=await (await get('/sitemap.xml')).text();
-  assert.equal(sitemap.match(/<loc>/g).length,47);
+  assert.equal(sitemap.match(/<loc>/g).length,34); // sin los 3 servicios dados de baja ni sus guías
   assert.match(sitemap,/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   const guias=await (await get('/guias')).text(); assert.match(guias,/Guías prácticas/); assert.match(guias,/como-darse-de-alta-en-el-monotributo/); assert.match(guias,/"@type":"ItemList"/);
   const catPage=await (await get('/guias/categorias-monotributo-cuota-mensual')).text(); assert.match(catPage,/class="table cat-table"/); assert.match(catPage,/"@type":"Article"/); assert.match(catPage,/"@type":"BreadcrumbList"/); assert.match(catPage,/Otras guías de Monotributo/);

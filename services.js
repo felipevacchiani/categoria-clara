@@ -131,4 +131,6 @@ getService('creditocheck').teaser = creditoTeaser;
 getService('alquiler-claro').teaser = alquilerTeaser;
 getService('ganancias-claro').teaser = gananciasTeaser;
 getService('mi-facturacion').teaser = seguimientoTeaser;
-export const listed = ['monotributocheck','liquidacion-final','aguinaldo','creditocheck','alquiler-claro','compras-exterior','ganancias-claro','mi-facturacion'].map(getService);
+// 2/12/2026: CréditoCheck, AlquilerClaro y Compras al exterior se dieron de baja (0 ventas); sus URLs responden 410.
+export const retired = ['creditocheck','alquiler-claro','compras-exterior','solvencia'];
+export const listed = ['monotributocheck','liquidacion-final','aguinaldo','ganancias-claro','mi-facturacion'].map(getService);

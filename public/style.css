@@ -170,3 +170,4 @@ details.sample{margin:1rem 0;border:1px solid var(--border);border-radius:.45rem
 #comprar,#calcular{scroll-margin-top:1rem}
 .method{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem}.method>div{background:var(--surface);border:1px solid var(--border);border-radius:.5rem;padding:1.1rem}.method h3{margin:0 0 .3rem;font-size:1.1rem}.method p{margin:0;color:var(--muted)}
 .aside h2+.muted{margin-top:-.4rem}
+.total-amount.masked{color:#8b867c;letter-spacing:.04em}.total-note{margin:0 0 .4rem;color:#d9d2c5;font-size:.92rem}

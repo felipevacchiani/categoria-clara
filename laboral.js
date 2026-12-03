@@ -203,7 +203,8 @@ export function evaluateLiquidacion(x) {
   return lines;
 }
 
-// Vista previa gratis (oferta desde 2/12/2026): el total estimado (en mano, bruto y descuentos) es gratis.
+// Vista previa gratis. Del 2 al 3/12/2026 se probó mostrar el total gratis: 75 vistas previas y 0 clics en comprar, así que el total vuelve al informe.
+// Gratis: cuántos conceptos corresponden, cuáles se olvidan y, si ya cobró, si le pagaron de menos (sin importe).
 // Lo que se paga es el detalle: cuánto vale cada concepto, cómo se calcula, su base legal y la tabla para el recibo.
 // Conceptos que más se olvidan en los recibos de liquidación final: se nombran (sin importe) para que la persona sepa qué buscar.
 const OLVIDADOS = [/^Vacaciones no gozadas/, /^SAC sobre vacaciones/, /^Integración del mes/, /^SAC sobre preaviso/, /^SAC sobre integración/];
@@ -224,10 +225,10 @@ export function liquidacionTeaser(lines) {
     headline: veredicto === 'a_favor' ? 'Según tus datos, te habrían pagado de menos.'
       : veredicto === 'en_contra' ? 'Según tus datos, cobraste más de lo estimado.'
       : veredicto === 'ok' ? 'Según tus datos, lo que cobraste coincide con lo estimado.'
-      : 'Este es el total estimado de tu liquidación final.',
+      : `Te corresponden ${conceptos.length} conceptos en tu liquidación final.`,
     total: {
-      label: 'Total estimado en mano', neto, bruto, desc,
-      ...(diferencia ? { extra: ['Diferencia a tu favor', '$\u00a0' + diferencia] } : pagado ? { extra: ['Cobraste', '$\u00a0' + pagado] } : {})
+      label: 'Total estimado en mano', neto, bruto, desc, hidden: true,
+      ...(diferencia ? { extra: ['Diferencia a tu favor', '$\u00a0' + diferencia] } : {})
     },
     datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
     cta: 'Comprar mi informe por {precio}',
@@ -238,6 +239,7 @@ export function liquidacionTeaser(lines) {
       ['Plazo de pago', '4 días hábiles desde el egreso']
     ],
     includes: [
+      'Tu total estimado en mano, el bruto y los descuentos de ley',
       'Cada concepto con su importe: días trabajados, aguinaldo, vacaciones' + (conceptos.some(l => /preaviso/.test(l)) ? ', preaviso, integración' : '') + (conceptos.some(l => /art\. 245/.test(l)) ? ' e indemnización' : ''),
       'Cómo se calcula cada uno, con tus fechas y tu sueldo',
       'La base legal de cada concepto (Ley de Contrato de Trabajo, con la Ley 27.802)',

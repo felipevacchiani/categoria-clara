@@ -869,10 +869,10 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const t=preview.total;
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1><p class="lead headline">${esc(preview.headline)}</p>
-        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.label)} <span class="free">Gratis</span></p><p class="total-amount">${esc(t.neto)}</p>
-        <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>
+        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.label)}</p>${t.hidden?`<p class="total-amount masked" aria-label="Disponible en el informe">$ ██.███.███</p><p class="total-note">El total, el bruto, los descuentos${t.extra?' y la diferencia a tu favor':''} y cada concepto están en el informe.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
+        <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>`}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
-        <section class="offer"><p class="eyebrow dark">Informe completo en PDF · opcional</p><h2>De dónde sale tu total, concepto por concepto</h2><p>El total es gratis. El informe te muestra cuánto vale cada concepto, cómo se calcula y en qué artículo se apoya, para compararlo con tu recibo antes de firmar.</p>
+        <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>El informe te muestra cuánto te tienen que pagar, cuánto vale cada concepto, cómo se calcula y en qué artículo se apoya, para compararlo con tu recibo antes de firmar.</p>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <details class="sample"><summary>Ver una página de ejemplo del informe</summary>${muestraLiquidacion()}</details>

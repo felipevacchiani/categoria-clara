@@ -170,3 +170,5 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
   });
   document.body.appendChild(bar);
 })();
+// Enlace del correo «¿Ya te pagaron?»: vuelve a mostrar el resultado guardado sin cargar nada.
+document.getElementById('retomar')?.requestSubmit?.();

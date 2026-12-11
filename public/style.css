@@ -172,3 +172,5 @@ details.sample{margin:1rem 0;border:1px solid var(--border);border-radius:.45rem
 .aside h2+.muted{margin-top:-.4rem}
 .total-amount.masked{color:#8b867c;letter-spacing:.04em}.total-note{margin:0 0 .4rem;color:#d9d2c5;font-size:.92rem}
 .cta-first{display:block;max-width:40rem;text-align:center;margin:-.6rem 0 .3rem}.cta-sub{max-width:40rem;text-align:center;margin:0 0 1.4rem}
+.recibo{max-width:40rem;margin-top:1.5rem;border-left:4px solid var(--accent)}.recibo h2{margin-top:0;font-size:1.3rem}
+.recibo button{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink)}

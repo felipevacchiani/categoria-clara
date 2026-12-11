@@ -414,6 +414,50 @@ const arcaPanel=()=>{
     ${arcaReady()?post('/admin/arca/probar',button('Probar conexión con ARCA')):''}
     ${table(['Pedido','Correo','Importe','Estado','Comprobante','CAE','Error'],rows.map(r=>[esc(r.order_id.slice(0,8)),esc(r.email),ars(r.cents),esc(r.state==='ok'&&r.ostate==='refunded'?'Devuelta: hacé la nota de crédito C':r.state),r.nro?`C ${String(env.ARCA_PTO_VTA).padStart(5,'0')}-${String(r.nro).padStart(8,'0')}`:'—',esc(r.cae||'—'),esc(r.error||'')]))}`;
 };
+// «¿Todavía no cobraste?»: la persona deja su correo, recibe gratis la lista de conceptos para revisar el recibo y,
+// 3 días después, un único recordatorio con su resultado guardado. Datos cifrados, borrados a los 30 días, baja en cada correo.
+db.exec('CREATE TABLE IF NOT EXISTS recibo_leads(id TEXT PRIMARY KEY,email TEXT NOT NULL,slug TEXT NOT NULL,data BLOB NOT NULL,created TEXT NOT NULL,token TEXT UNIQUE NOT NULL,first_sent INTEGER NOT NULL DEFAULT 0,second_sent INTEGER NOT NULL DEFAULT 0,unsub INTEGER NOT NULL DEFAULT 0)');
+const conceptosDe=lines=>lines.slice(0,lines.findIndex(l=>l.startsWith('- Total bruto'))).filter(l=>l.startsWith('- ')&&/: \$/.test(l)).map(l=>l.slice(2,l.indexOf(':')).replace(/^SAC /,'Aguinaldo ').replace(/ \(art\. \d+\)$/,''));
+const reciboMail1=(lines,token)=>`Hola. Esta es la lista de lo que tiene que figurar en el recibo de tu liquidación final, según los datos que cargaste en Categoría Clara:
+
+${conceptosDe(lines).map(c=>'- '+c).join('\n')}
+
+Cuando te den el recibo, revisá:
+- Que esté cada uno de esos conceptos. Los que más se olvidan son las vacaciones no gozadas y el aguinaldo sobre vacaciones, preaviso e integración.
+- Que te paguen dentro de los 4 días hábiles desde el egreso.
+- Que te entreguen el certificado de trabajo dentro de los 30 días.
+
+Si querés comparar importe por importe, tu resultado quedó guardado acá (el informe completo con cada concepto, su cálculo y su base legal cuesta ${ars(price(getService('liquidacion-final')))}):
+${origin}/retomar/${token}
+
+Categoría Clara · soporte@categoriaclara.com.ar
+No querés más correos: ${origin}/baja/${token}`;
+const reciboMail2=token=>`Hola. Hace unos días calculaste tu liquidación final en Categoría Clara. ¿Ya te pagaron?
+
+Si ya tenés el recibo, compará lo que te pagaron con lo que te corresponde: con el informe ves cuánto vale cada concepto, cómo se calcula y en qué artículo de la ley se apoya, en una tabla para anotar lo que dice tu recibo y ver qué falta.
+
+Tu resultado quedó guardado, no tenés que cargar nada de nuevo:
+${origin}/retomar/${token}
+
+Este es el último correo que te mandamos por esta consulta.
+
+Categoría Clara · soporte@categoriaclara.com.ar
+No querés más correos: ${origin}/baja/${token}`;
+async function reciboFollowups(now=Date.now()){
+  sql('DELETE FROM recibo_leads WHERE created<?',new Date(now-30*86400000).toISOString());
+  if(!env.RESEND_KEY||!env.MAIL_FROM) return 0;
+  let sent=0;
+  for(const l of all('SELECT * FROM recibo_leads WHERE first_sent=0 AND unsub=0 AND created>? LIMIT 10',new Date(now-86400000).toISOString())){
+    try{const v=JSON.parse(unseal(l.data).toString());const r=evaluate(getService(l.slug),v);
+      if((await sendMail(l.email,'Tu lista para revisar la liquidación final',reciboMail1(r.lines,l.token),'recibo1-'+l.id).catch(()=>null))?.ok){sql('UPDATE recibo_leads SET first_sent=1 WHERE id=?',l.id);sent++;}}catch{}
+  }
+  for(const l of all(`SELECT l.* FROM recibo_leads l WHERE l.second_sent=0 AND l.unsub=0 AND l.created<=?
+      AND NOT EXISTS (SELECT 1 FROM orders o JOIN users u ON u.id=o.user_id WHERE u.email=l.email AND o.slug=l.slug AND o.state IN ('ready','disputed')) LIMIT 20`,new Date(now-3*86400000).toISOString())){
+    if((await sendMail(l.email,'¿Ya te pagaron la liquidación final?',reciboMail2(l.token),'recibo2-'+l.id).catch(()=>null))?.ok){sql('UPDATE recibo_leads SET second_sent=1 WHERE id=?',l.id);sent++;}
+  }
+  return sent;
+}
+if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>reciboFollowups().catch(()=>console.error('Error en los correos de recibo')),600000).unref();
 // Recordatorio único a quien empezó a pagar y no terminó: entre 1 y 24 horas después, una sola vez por pedido.
 db.exec('CREATE TABLE IF NOT EXISTS pending_reminders(order_id TEXT PRIMARY KEY,sent TEXT NOT NULL)');
 async function remindPending(now=Date.now()){
@@ -836,7 +880,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       let result;
       try {result=evaluate(s,values);} catch(error){fail(422,error.message);}
       const origen=sourceOf(values.origen);
-      if(values.action!=='order') event('preview',s.slug,undefined,origen);
+      if(values.action!=='order'&&values.action!=='recibo') event('preview',s.slug,undefined,origen);
       if(values.action==='order'){
         if(!cents||values.consent!==policy) fail(409,'La compra no está habilitada o falta aceptar las condiciones.');
         const email=String(values.email||'').trim().toLowerCase();
@@ -856,6 +900,19 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal,gclid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal,gclidNow());
         try {return redirect(res,await startCheckout(one('SELECT * FROM orders WHERE id=?',id),secret));}
         catch {return redirect(res,'/p/'+secret);}
+      }
+      if(values.action==='recibo'){
+        if(s.slug!=='liquidacion-final'||values.recibo_ok!=='si') fail(422,'Falta aceptar que te escribamos.');
+        limit(req,'recibo',6);
+        const email=String(values.email||'').trim().toLowerCase();
+        if(!validEmail(email)) fail(422,'Revisá el correo.');
+        const id=randomUUID(), token=randomBytes(24).toString('hex');
+        const kept=Object.fromEntries([...s.fields.map(f=>[f.key,values[f.key]??'']),['origen',origen]]);
+        sql('INSERT INTO recibo_leads(id,email,slug,data,created,token) VALUES (?,?,?,?,?,?)',id,email,s.slug,seal(JSON.stringify(kept)),time(),token);
+        event('recibo_lead',s.slug,undefined,origen);
+        const ok=await sendMail(email,'Tu lista para revisar la liquidación final',reciboMail1(result.lines,token),'recibo1-'+id).then(r=>r.ok).catch(()=>false);
+        if(ok) sql('UPDATE recibo_leads SET first_sent=1 WHERE id=?',id);
+        return show('Te lo mandamos',`<h1>${ok?'Listo, revisá tu correo':'Quedó anotado'}</h1><section class="panel"><p>${ok?'Te mandamos la lista de lo que tiene que figurar en tu recibo.':'No pudimos mandar el correo ahora; lo reintentamos en unos minutos.'} En unos días te escribimos una vez más para ver si ya cobraste. Si no querés más correos, cada uno trae un enlace para darte de baja.</p><a class="button" href="${path}">Volver a la calculadora</a></section>`);
       }
       if(!cents) return show(info.title,`<a href="${path}">Volver al formulario</a><h1>${esc(info.title)}</h1><section class="panel result">${renderLines(result.lines)}</section>${nextBox(info,s.slug)}`);
       const preview=s.teaser?s.teaser(result.lines):(()=>{const f=summary(result.lines);return {facts:[['Para',f.para],['Asunto','Reclamo por '+f.asunto.replace(/^Reclamo por /,'')],['Respuesta hasta',f.limite]],includes:['Nota formal lista para firmar y enviar',`${f.normas} referencias normativas para tu caso`,`${f.pruebas} pruebas para adjuntar`,`${f.pasos} próximos pasos, incluido a qué organismo escalarlo`,...(f.avisos?['Aviso sobre plazos importantes de tu caso']:[])]};})();
@@ -878,6 +935,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <details class="sample"><summary>Ver una página de ejemplo del informe</summary>${muestraLiquidacion()}</details>
         <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${cta}${trust}</section>
+        <section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>
         ${alcanceLiquidacion(sourceName,sourceUrl)}
         <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>`);
       }
@@ -1073,6 +1131,16 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'correo',`${to}: ${subject}`,time());
     return show('Correo enviado',`<h1>Correo enviado</h1><section class="panel"><p>Le enviamos «${esc(subject)}» a ${esc(to)} desde ${esc(env.MAIL_FROM)}. Las respuestas llegan a soporte@categoriaclara.com.ar.</p><a href="/admin">Volver</a></section>`);
   }
+  const reciboTok=path.match(/^\/(retomar|baja)\/([a-f0-9]{48})$/);
+  if(method==='GET'&&reciboTok){
+    const lead=one('SELECT * FROM recibo_leads WHERE token=?',reciboTok[2]);
+    if(!lead) return show('Enlace vencido','<h1>Este enlace ya no está disponible</h1><section class="panel"><p>Guardamos los datos 30 días. Podés volver a calcular en un minuto.</p><a class="button" href="/servicios/liquidacion-final">Ir a la calculadora</a></section>',{status:410});
+    if(reciboTok[1]==='baja'){sql('UPDATE recibo_leads SET unsub=1 WHERE id=?',lead.id);return show('Listo','<h1>No te vamos a escribir más</h1><section class="panel"><p>Te dimos de baja de los correos de esta consulta.</p></section>');}
+    const v=JSON.parse(unseal(lead.data).toString());
+    event('recibo_return',lead.slug,undefined,'correo');
+    const inputs=Object.entries(v).map(([k,x])=>`<input type="hidden" name="${esc(k)}" value="${esc(x)}">`).join('');
+    return show('Tu resultado',`<h1>Tu resultado guardado</h1><section class="panel"><p>Tocá el botón para ver tu resultado de nuevo.</p>${post('/servicios/'+lead.slug,inputs+'<button name="action" value="preview">Ver mi resultado</button>').replace('<form ','<form id="retomar" ')}</section>`);
+  }
   if(path==='/admin/arca.csr'||path.startsWith('/admin/arca/')){
     if(!admin(user)) fail(403,'Área restringida.');
     if(!key) fail(409,'Requiere DATA_KEY.');
@@ -1187,6 +1255,8 @@ if(process.argv[2]==='admin'){
   if(!/^[\w./-]+\.sqlite$/.test(target)||existsSync(target)) throw Error('Indicá un archivo .sqlite nuevo, sin espacios ni comillas.');
   db.exec(`VACUUM INTO '${target}'`);
   console.log(`Respaldo creado en ${target}. Guardá aparte la DATA_KEY: sin ella no se pueden leer los reclamos.`);
+} else if(process.argv[2]==='recibos'){
+  console.log(`${await reciboFollowups()} correos de recibo enviados.`);
 } else if(process.argv[2]==='recordatorios'){
   console.log(`${await remindPending()} recordatorios enviados.`);
 } else if(process.argv[2]==='avisos'){

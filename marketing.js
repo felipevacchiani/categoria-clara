@@ -116,13 +116,13 @@ pitch['liquidacion-final'] = {
   h1: 'Calculadora de liquidación final',
   seoTitle: 'Calculadora de liquidación final e indemnización por despido 2026',
   seoDescription: 'Calculá tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
-  tagline: 'Si renunciaste o te despidieron, calculá cuánto te tienen que pagar, con la reforma laboral 2026. Si ya cobraste, fijate si te pagaron bien.',
-  offer: 'Vista previa gratis. Informe con tu total y cada concepto por {precio}.',
+  tagline: 'Si renunciaste o te despidieron, cargá las fechas y tu sueldo para revisar qué conceptos corresponden en tu caso.',
+  offer: 'Ver los conceptos es gratis. El PDF con el total estimado y el detalle para comparar con tu recibo cuesta {precio}.',
   formCta: 'Ver mi resultado gratis',
   placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
   free: [
-    'Qué conceptos te corresponden y cuáles se olvidan más en los recibos',
-    'Si ya cobraste: si te pagaron de menos',
+    'Qué conceptos corresponden según los datos que cargaste',
+    'Qué revisar en tu recibo si ya cobraste',
     'Si tu sueldo hace que tengas que revisar el tope del convenio'
   ],
   includes: [
@@ -135,7 +135,7 @@ pitch['liquidacion-final'] = {
   ],
   steps: [
     ['Cargá tu caso', 'Cómo terminó la relación, las fechas, tu sueldo y, si ya cobraste, cuánto te pagaron. Sin datos personales.'],
-    ['Mirá tu resultado gratis', 'Te mostramos qué conceptos te corresponden y, si ya cobraste, si te pagaron de menos.'],
+    ['Mirá tu resultado gratis', 'Te mostramos qué conceptos revisar según tu caso.'],
     ['Si querés el detalle, comprá el PDF', 'Pagás con Mercado Pago y descargás el informe al instante, con cada concepto, su cálculo y su base legal.']
   ],
   method: [
@@ -145,7 +145,7 @@ pitch['liquidacion-final'] = {
     ['Límites', 'Es una estimación con los datos que cargás. No incluye adicionales propios de tu convenio ni multas, y no reemplaza la consulta con un abogado laboralista.']
   ],
   faq: [
-    ['¿Qué es gratis y qué se paga?', 'La vista previa es gratis: qué conceptos te corresponden y, si ya cobraste, si te pagaron de menos. El informe en PDF trae el total en mano, cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
+    ['¿Qué es gratis y qué se paga?', 'La vista previa gratis muestra qué conceptos revisar. Si ingresás lo que cobraste y queda por debajo de lo estimado, te avisamos. El informe en PDF trae el total en mano, cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
     ['¿Qué cambió con la reforma laboral?', 'Desde la Ley 27.802 (marzo 2026), la indemnización por antigüedad se calcula sobre el mejor sueldo mensual, normal y habitual, sin aguinaldo, vacaciones ni premios no mensuales. Si hay tope de convenio, la base no puede bajar del 67% del sueldo. En el período de prueba ya no corresponde preaviso.'],
     ['¿Cuánto tiempo tiene el empleador para pagar?', 'Cuatro días hábiles desde el egreso. El certificado de trabajo se entrega dentro de los 30 días.'],
     ['¿Sirve si renuncié?', 'Sí. Al renunciar no hay indemnización, pero te corresponden los días trabajados, el aguinaldo proporcional y las vacaciones no gozadas.'],
@@ -208,7 +208,7 @@ const laboralCases = [
     points: ['Un mes de sueldo por año de servicio o fracción mayor de 3 meses, pasado el período de prueba.', 'La base es el mejor sueldo mensual, normal y habitual: sin aguinaldo, vacaciones ni premios no mensuales.', 'Si hay tope de convenio, la base no puede quedar por debajo del 67% del sueldo.', 'Nunca puede ser menor a un mes de sueldo.'] },
   { path: 'cuanto-me-corresponde-si-renuncio', service: 'liquidacion-final', title: 'Liquidación final por renuncia 2026: qué te corresponde y cuánto cobrás', intro: 'Al renunciar no cobrás indemnización, pero sí todo lo que generaste hasta tu último día. Calculá el total antes de firmar.',
     points: ['Días trabajados del último mes.', 'Aguinaldo proporcional del semestre.', 'Vacaciones no gozadas proporcionales, más su aguinaldo.', 'La renuncia se envía por telegrama laboral gratuito o en persona ante la autoridad laboral.'] },
-  { path: 'como-saber-si-mi-liquidacion-final-esta-bien', service: 'liquidacion-final', title: '¿Cómo saber si te pagaron bien la liquidación final?', intro: 'Compará lo que cobraste con lo que te corresponde por ley. Cargá tu caso y el monto que te pagaron: te decimos gratis si hay una diferencia a tu favor.',
+  { path: 'como-saber-si-mi-liquidacion-final-esta-bien', service: 'liquidacion-final', title: '¿Cómo saber si te pagaron bien la liquidación final?', intro: 'Cargá tu caso para ver gratis qué conceptos revisar. Si ingresás lo que cobraste y queda por debajo de lo estimado, te mostramos un aviso. Los importes y el detalle para comparar están en el PDF.',
     points: ['Revisá que el recibo detalle cada concepto: días trabajados, aguinaldo, vacaciones no gozadas y, si te despidieron sin causa, preaviso, integración e indemnización.', 'Los que más se omiten o se calculan mal son el aguinaldo sobre las vacaciones, el preaviso y la integración del mes.', 'Si cobrabas horas extra o comisiones todos los meses, tienen que estar en la base de la indemnización.', 'La liquidación se paga dentro de los 4 días hábiles desde el egreso.'] },
   { path: 'horas-extra-y-comisiones-en-la-liquidacion-final', service: 'liquidacion-final', title: 'Horas extra y comisiones: ¿entran en la liquidación final?', intro: 'Sí. Los adicionales variables suman en el aguinaldo, las vacaciones y el preaviso, y si son habituales también en la indemnización por antigüedad.',
     points: ['Se toma el promedio de lo cobrado en los últimos 6 meses.', 'Aguinaldo, vacaciones no gozadas, preaviso e integración se calculan sobre el sueldo más ese promedio.', 'Con la Ley 27.802, la indemnización por antigüedad usa la mejor remuneración mensual, normal y habitual: entran los adicionales que cobrás todos los meses.', 'Los premios ocasionales o anuales no entran en la base de la indemnización.'] },

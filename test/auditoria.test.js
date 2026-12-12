@@ -73,12 +73,14 @@ test('Liquidación: adicionales variables y comparación con lo cobrado', () => 
   const lines = v => evaluateLiquidacion({ motivo: 'sin_causa', sueldo: 1500000, variable: 'no', tomadas: 0, preaviso: 'no', tope: 'no', ...base, ...v });
   const neto = Number(lines({ cobrado: 'no' })[0].match(/de \$\s([\d.,]+) en mano/)[1].replace(/\./g, '').replace(',', '.'));
   const menos = lines({ cobrado: 'si', pagado: neto - 2000000 });
-  assert.match(menos[0], /te habrían pagado \$\s2\.000\.000,00 de menos/);
+  assert.match(menos[0], /el monto informado está \$\s2\.000\.000,00 por debajo del estimado/);
   assert.match(menos.join('\n'), /art\. 260 LCT/);
-  assert.deepEqual(liquidacionTeaser(menos).total.extra, ['Diferencia a tu favor', '$\u00a02.000.000,00']); // el total y la diferencia son gratis
+  assert.equal(liquidacionTeaser(menos).headline, 'El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.');
+  assert.equal(liquidacionTeaser(menos).total.hidden, true);
+  assert.equal(liquidacionTeaser(menos).total.extra, undefined);
   assert.doesNotMatch(JSON.stringify(liquidacionTeaser(menos).facts), /\$/);
-  assert.match(lines({ cobrado: 'si', pagado: neto - 1000 })[0], /coincide/);
+  assert.match(lines({ cobrado: 'si', pagado: neto - 1000 })[0], /dentro de la tolerancia/);
   assert.match(lines({ cobrado: 'si', pagado: neto + 2000000 })[0], /cobraste \$\s2\.000\.000,00 más/);
-  assert.match(liquidacionTeaser(lines({ cobrado: 'no' })).facts[0][1], /^9\. El informe muestra/);
+  assert.match(liquidacionTeaser(lines({ cobrado: 'no' })).facts[0][1], /Vacaciones no gozadas/);
   assert.throws(() => lines({ cobrado: 'si', pagado: 0 }), /total que te pagaron/);
 });

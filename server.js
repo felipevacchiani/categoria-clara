@@ -116,7 +116,7 @@ const isInternalEmail=e=>/^felipevacchiani[^@]*@gmail\.com$/.test(normEmail(e))|
 // Al arrancar: pedidos ya existentes de correos internos quedan marcados (y sus inicios de pago y compras dejan de contar).
 for(const o of db.prepare('SELECT o.id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.internal=0').all()) if(isInternalEmail(o.email)){
   db.prepare('UPDATE orders SET internal=1 WHERE id=?').run(o.id);
-  db.prepare('UPDATE events SET internal=1 WHERE id IN (?,?,?)').run('checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
+  db.prepare('UPDATE events SET internal=1 WHERE id IN (?,?,?,?)').run('submit:'+o.id,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
 }
 // Puentes entre servicios (por ejemplo, del aguinaldo a la liquidación final): se miden como página de entrada propia.
 const BRIDGES=['desde-aguinaldo'];
@@ -961,7 +961,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         if(!cents||values.consent!==policy) fail(409,'La compra no está habilitada o falta aceptar las condiciones.');
         const email=String(values.email||'').trim().toLowerCase();
         if(!validEmail(email)) fail(422,'Revisá el correo.');
-        if(email!==String(values.email2||'').trim().toLowerCase()) fail(422,'Los dos correos no coinciden.');
+        if(s.slug!=='liquidacion-final'&&email!==String(values.email2||'').trim().toLowerCase()) fail(422,'Los dos correos no coinciden.');
         if(email===adminEmail) fail(409,'Usá otro correo para comprar.');
         const code=String(values.cupon||'').trim();
         const coupon=code?couponFor(code,s.slug):null;
@@ -974,6 +974,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const internal=internalNow()||(isInternalEmail(email)?1:0);
         if(internal) reqStore.getStore().internal=true; // el inicio de pago de este pedido tampoco cuenta
         sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal,gclid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal,gclidNow());
+        event('checkout_submit',s.slug,'submit:'+id,origen,channelNow(),internal);
         try {return redirect(res,await startCheckout(one('SELECT * FROM orders WHERE id=?',id),secret));}
         catch {return redirect(res,'/p/'+secret);}
       }
@@ -995,25 +996,25 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       const hidden=s.fields.map(f=>`<input type="hidden" name="${f.key}" value="${esc(values[f.key])}">`).join('')+`<input type="hidden" name="origen" value="${esc(origen)}">`;
       const total=preview.layout==='total';
       const ctaText=(preview.cta||'Ver mi informe completo').includes('{precio}')?preview.cta.replace('{precio}',ars(cents)):`${preview.cta||'Ver mi informe completo'} – ${ars(cents)}`;
-      const buy=post(path,hidden+`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label>Repetí tu correo<input name="email2" type="email" autocomplete="email" maxlength="254" required></label>${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<label>Cupón de descuento (opcional)<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<label class="consent"><input type="checkbox" name="consent" value="${esc(policy)}" required> Acepto los <a href="/terminos">términos</a> y leí el <a href="/privacidad">aviso de privacidad</a>.</label><button name="action" value="order">${total?`Ir a Mercado Pago · ${ars(cents)}`:esc(ctaText)}</button>`).replace('<form ',`<form data-price="${cents/100}" `);
+      const buy=post(path,hidden+`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label>${total?'':'<label>Repetí tu correo<input name="email2" type="email" autocomplete="email" maxlength="254" required></label>'}${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<details><summary>Tengo un código de descuento</summary><label>Código de descuento<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label></details>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<label class="consent"><input type="checkbox" name="consent" value="${esc(policy)}" required> Acepto los <a href="/terminos">términos</a> y leí el <a href="/privacidad">aviso de privacidad</a>.</label><button name="action" value="order">${total?`Ir a Mercado Pago · ${ars(cents)}`:esc(ctaText)}</button>`).replace('<form ',`<form data-price="${cents/100}" `);
       const trust=`<ul class="trust-row"><li>Pago seguro con Mercado Pago</li><li>Lo recibís al instante, sin crear cuenta</li><li><a href="/arrepentimiento">Botón de arrepentimiento</a></li></ul>`;
       const cta=`<a class="button cta-top" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a>`;
       if(total){
         const t=preview.total;
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1><p class="lead headline">${esc(preview.headline)}</p>
-        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.label)}</p>${t.hidden?`<p class="total-amount masked" aria-label="Disponible en el informe">$ ██.███.███</p><p class="total-note">El total, el bruto, los descuentos${t.extra?' y la diferencia a tu favor':''} y cada concepto están en el informe.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
+        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.hidden?'Lo que trae el informe en PDF':t.label)}</p>${t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
         <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>`}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
+        <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <a class="button cta-top cta-first" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a><p class="muted small cta-sub">Informe en PDF al instante · Pago único con Mercado Pago</p>
         <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>El informe te muestra cuánto te tienen que pagar, cuánto vale cada concepto, cómo se calcula y en qué artículo se apoya, para compararlo con tu recibo antes de firmar.</p>
-        <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <details class="sample"><summary>Ver una página de ejemplo del informe</summary>${muestraLiquidacion()}</details>
         <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${cta}${trust}</section>
-        <section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>
-        ${alcanceLiquidacion(sourceName,sourceUrl)}
-        <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>`);
+        <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
+        ${values.cobrado==='no'?`<section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>`: ''}
+        ${alcanceLiquidacion(sourceName,sourceUrl)}`);
       }
       return show(info.title,`<a href="${path}">Editar los datos</a><h1>${!isReclamo(s)?'Tu resultado':'Tu reclamo está listo'}</h1>${preview.headline?`<p class="lead headline">${esc(preview.headline)}</p>`:''}<div class="cta-wrap">${cta}${trust}</div><div class="svc-grid"><section class="panel"><h2>Vista previa</h2><dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <h3>${!isReclamo(s)?'El informe completo incluye':'El PDF completo incluye'}</h3>${checks(preview.includes)}
@@ -1145,7 +1146,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const since=periodo==='todo'?'0000':new Date(Date.now()-Number(periodo)*86400000).toISOString();
     const funnel=all(`SELECT slug,COALESCE(source,'ficha') source,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE kind IN ('view_item','start_form','preview','begin_checkout','purchase') AND internal=0 AND created>=? GROUP BY slug,COALESCE(source,'ficha') ORDER BY purchases DESC, views DESC`,since);
     const S=k=>`COUNT(DISTINCT CASE WHEN kind='${k}' THEN session END)`;
-    const bySlug=all(`SELECT slug,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases,${S('view_item')} sv,${S('start_form')} ss,${S('preview')} sp,${S('cta_click')} sc,${S('begin_checkout')} sb,${S('purchase')} sq FROM events WHERE internal=0 AND created>=? GROUP BY slug ORDER BY purchases DESC,views DESC`,since);
+    const bySlug=all(`SELECT slug,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases,${S('view_item')} sv,${S('start_form')} ss,${S('preview')} sp,${S('cta_click')} sc,${S('checkout_submit')} st,${S('begin_checkout')} sb,${S('purchase')} sq FROM events WHERE internal=0 AND created>=? GROUP BY slug ORDER BY purchases DESC,views DESC`,since);
     const byChannel=all(`SELECT COALESCE(channel,'directo') channel,slug,SUM(kind='view_item') views,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE internal=0 AND created>=? GROUP BY 1,2 HAVING views>0 OR purchases>0 ORDER BY purchases DESC,views DESC`,since);
     const revenue=all(`SELECT o.slug,COALESCE(o.channel,'directo') channel,COUNT(*) n,SUM(o.cents) cents FROM orders o WHERE o.approved_payment IS NOT NULL AND o.state IN ('ready','disputed') AND o.internal=0 AND o.test=0 AND o.mode=? AND o.created>=? GROUP BY 1,2 ORDER BY cents DESC`,mode,since);
     const drop=(a,b)=>a?Math.round((a-b)*1000/a)/10+'%':'—';
@@ -1160,7 +1161,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const requests=all('SELECT w.*,o.accessed_at FROM withdrawals w LEFT JOIN orders o ON o.id=w.reference ORDER BY w.created DESC LIMIT 100');
     const periodNav=`<p class="muted small">Período: ${[['7','7 días'],['30','30 días'],['todo','Todo']].map(([v,l])=>v===periodo?`<b>${l}</b>`:`<a href="/admin?periodo=${v}">${l}</a>`).join(' · ')}</p>`;
     return show('Administración',`<div class="account-bar"><span>Sesión: <b>${esc(user.email)}</b></span>${post('/salir','<button class="link">Cerrar sesión</button>')}</div><h1>Administración</h1>
-      <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
+      <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Confirmación enviada','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.st,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
       <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba. Desde el 29/11/2026 tampoco cuentan robots ni rastreadores.</p>
       <h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
       <h2>Canal y servicio</h2>${table(['Canal','Servicio','Visitas','Vistas previas','Inicios de pago','Compras','Visita → compra'],byChannel.map(r=>[esc(r.channel),esc(r.slug),r.views,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views)]))}
@@ -1191,7 +1192,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     if(!o) fail(404,'Pedido inexistente.');
     const t=o.test?0:1;
     sql('UPDATE orders SET test=? WHERE id=?',t,o.id);
-    sql('UPDATE events SET internal=? WHERE id IN (?,?,?)',t,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
+    sql('UPDATE events SET internal=? WHERE id IN (?,?,?,?)',t,'submit:'+o.id,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
     sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'pedido',`${o.id}: ${t?'marcado como prueba':'vuelve a contar'}`,time());
     return redirect(res,'/admin');
   }

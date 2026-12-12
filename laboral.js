@@ -69,7 +69,7 @@ export const liquidacionFields = num => [
   choice('motivo', '¿Cómo terminó la relación laboral?', MOTIVO),
   { key: 'ingreso', label: 'Fecha de ingreso', type: 'date' },
   { key: 'egreso', label: 'Último día trabajado (fecha de egreso)', type: 'date' },
-  { ...num('sueldo', 'Tu mejor sueldo bruto mensual del último año'), unit: 'pesos', hint: 'El bruto del recibo, sin aguinaldo ni vacaciones ni premios que no sean mensuales.' },
+  { ...num('sueldo', 'Tu mejor sueldo bruto mensual del último año'), unit: 'pesos', hint: 'Si cobrás variables, cargá solo la parte fija y completá los adicionales por separado. Excluí aguinaldo y vacaciones.' },
   choice('variable', '¿Cobrabas horas extra, comisiones o premios además del sueldo fijo?', VARIABLE),
   { ...num('promVariable', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:habitual', hint: 'Sumá lo que cobraste por horas extra, comisiones y premios en los últimos 6 meses y dividilo por 6.' },
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
@@ -156,9 +156,9 @@ export function evaluateLiquidacion(x) {
   const veredicto = !comparar ? null : dif > margen ? 'a_favor' : dif < -margen ? 'en_contra' : 'ok';
   const lines = [
     !comparar ? `Resultado: tu liquidación final estimada es de ${money(neto)} en mano (${money(total)} brutos).`
-      : veredicto === 'a_favor' ? `Resultado: te habrían pagado ${money(dif)} de menos: te corresponden ${money(neto)} en mano y cobraste ${money(x.pagado)}.`
+      : veredicto === 'a_favor' ? `Resultado: el monto informado está ${money(dif)} por debajo del estimado en mano (${money(neto)}). Informaste haber cobrado ${money(x.pagado)}.`
       : veredicto === 'en_contra' ? `Resultado: cobraste ${money(-dif)} más de lo que estimamos (${money(x.pagado)} contra ${money(neto)}). Puede haber adicionales de convenio que el cálculo no incluye.`
-      : `Resultado: lo que cobraste (${money(x.pagado)}) coincide con lo que te corresponde (${money(neto)} en mano), con una diferencia menor al 2%.`,
+      : `Resultado: lo que cobraste (${money(x.pagado)}) está dentro de la tolerancia de esta estimación (${money(margen)} respecto de un neto estimado de ${money(neto)}).`,
     `Caso: ${motivoTxt}. Ingreso ${fmt(x.ingreso)}, egreso ${fmt(x.egreso)}. Antigüedad: ${ant.anios} años y ${ant.meses} meses.`,
     '--- CONCEPTO POR CONCEPTO ---',
     ...items.map(([c, v, rem, d]) => `- ${c}: ${money(v)}. ${d.charAt(0).toUpperCase() + d.slice(1)}.${rem ? '' : ' No lleva descuentos.'}`),
@@ -170,10 +170,10 @@ export function evaluateLiquidacion(x) {
   if (comparar) {
     const grandes = [...items].sort((a, b) => b[1] - a[1]).slice(0, 3).map(i => `${i[0].toLowerCase()} (${money(i[1])})`);
     lines.push('--- COMPARACIÓN CON LO QUE COBRASTE ---',
-      `- Te corresponde en mano: ${money(neto)}. Cobraste: ${money(x.pagado)}. Diferencia: ${dif < 0 ? '-' : ''}${money(Math.abs(dif))}.`,
-      veredicto === 'a_favor' ? `- Buscá en tu recibo estos conceptos, que son los más altos y los que más se omiten o se calculan mal: ${grandes.join(', ')}. Si alguno falta o es menor, ahí está la diferencia.`
+      `- Neto estimado: ${money(neto)}. Cobraste: ${money(x.pagado)}. Diferencia: ${dif < 0 ? '-' : ''}${money(Math.abs(dif))}.`,
+      veredicto === 'a_favor' ? `- Buscá en tu recibo estos conceptos, que tienen mayor importe en esta estimación: ${grandes.join(', ')}. Revisá si alguno falta o tiene un importe distinto.`
         : veredicto === 'en_contra' ? '- Cobrar más no es un problema: puede haber adicionales o antigüedad de convenio, o un acuerdo con la empresa. Si tenés dudas, compará concepto por concepto.'
-        : '- No hay diferencias relevantes. Igual verificá que el recibo detalle cada concepto y que te entreguen el certificado de trabajo.',
+        : '- La diferencia queda dentro de la tolerancia del cálculo. Igual verificá que el recibo detalle cada concepto y que te entreguen el certificado de trabajo.',
       ...(veredicto === 'a_favor' ? ['- Aunque hayas firmado el recibo sin reservas, un pago insuficiente se toma como pago a cuenta (art. 260 LCT): podés reclamar la diferencia dentro de los 2 años (art. 256 LCT).'] : []));
   }
 
@@ -203,38 +203,28 @@ export function evaluateLiquidacion(x) {
   return lines;
 }
 
-// Vista previa gratis. Del 2 al 3/12/2026 se probó mostrar el total gratis: 75 vistas previas y 0 clics en comprar, así que el total vuelve al informe.
-// Gratis: cuántos conceptos corresponden, cuáles se olvidan y, si ya cobró, si le pagaron de menos (sin importe).
-// Lo que se paga es el detalle: cuánto vale cada concepto, cómo se calcula, su base legal y la tabla para el recibo.
-// Conceptos que más se olvidan en los recibos de liquidación final: se nombran (sin importe) para que la persona sepa qué buscar.
-const OLVIDADOS = [/^Vacaciones no gozadas/, /^SAC sobre vacaciones/, /^Integración del mes/, /^SAC sobre preaviso/, /^SAC sobre integración/];
+// La vista previa muestra los conceptos del caso y reserva los importes para el PDF.
+const CONCEPTOS_A_REVISAR = [/^Vacaciones no gozadas/, /^SAC sobre vacaciones/, /^Integración del mes/, /^SAC sobre preaviso/, /^SAC sobre integración/];
 const nombreConcepto = l => l.slice(2, l.indexOf(':')).replace(/^SAC /, 'Aguinaldo ').replace(/ \(art\. \d+\)$/, '');
 const importe = (lines, re) => (lines.find(l => re.test(l))?.match(/\$\s?[\d.]+,\d{2}/) || [])[0]?.replace(/\s/, '\u00a0') || '';
 
 export function liquidacionTeaser(lines) {
   const conceptos = lines.slice(0, lines.findIndex(l => l.startsWith('- Total bruto'))).filter(l => l.startsWith('- ') && /: \$/.test(l));
-  const olvidados = conceptos.filter(l => OLVIDADOS.some(r => r.test(l.slice(2)))).map(nombreConcepto);
-  const lista = olvidados.length > 1 ? `${olvidados.slice(0, -1).join(', ')} y ${olvidados.at(-1)}` : olvidados[0];
+  const aRevisar = conceptos.filter(l => CONCEPTOS_A_REVISAR.some(r => r.test(l.slice(2)))).map(nombreConcepto);
+  const lista = aRevisar.length > 1 ? `${aRevisar.slice(0, -1).join(', ')} y ${aRevisar.at(-1)}` : aRevisar[0];
   const neto = importe(lines, /^- Total a cobrar estimado/), bruto = importe(lines, /^- Total bruto/), desc = importe(lines, /^- Descuentos de ley/);
   const caso = (lines[1].match(/^Caso: (.*?)\. Ingreso (\S+), egreso (\S+)\. Antigüedad: (.*)\.$/) || []);
-  const veredicto = /^Resultado: te habrían pagado/.test(lines[0]) ? 'a_favor' : /^Resultado: cobraste/.test(lines[0]) ? 'en_contra' : /^Resultado: lo que cobraste/.test(lines[0]) ? 'ok' : null;
-  const pagado = (lines[0].match(veredicto === 'a_favor' ? /y cobraste \$\s?([\d.]+,\d{2})/ : veredicto === 'en_contra' ? /\(\$\s?([\d.]+,\d{2}) contra/ : /cobraste \(\$\s?([\d.]+,\d{2})\)/) || [])[1] || '';
-  const diferencia = veredicto === 'a_favor' ? (lines[0].match(/pagado \$\s?([\d.]+,\d{2}) de menos/) || [])[1] : '';
   return {
     layout: 'total',
-    headline: veredicto === 'a_favor' ? 'Según tus datos, te habrían pagado de menos.'
-      : veredicto === 'en_contra' ? 'Según tus datos, cobraste más de lo estimado.'
-      : veredicto === 'ok' ? 'Según tus datos, lo que cobraste coincide con lo estimado.'
-      : `Te corresponden ${conceptos.length} conceptos en tu liquidación final.`,
-    total: {
-      label: 'Total estimado en mano', neto, bruto, desc, hidden: true,
-      ...(diferencia ? { extra: ['Diferencia a tu favor', '$\u00a0' + diferencia] } : {})
-    },
+    headline: lines[0].startsWith('Resultado: el monto informado está ')
+      ? 'El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.'
+      : 'Estos son los conceptos para revisar en tu liquidación final.',
+    total: { label: 'Total estimado en mano', neto, bruto, desc, hidden: true },
     datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
     cta: 'Comprar mi informe por {precio}',
     facts: [
-      ['Conceptos que te corresponden', `${conceptos.length}. El informe muestra cuánto vale cada uno, cómo se calcula y su base legal.`],
-      ...(olvidados.length ? [['Los que más se olvidan en los recibos', `${lista}. Si alguno no está en tu recibo, te estarían pagando de menos.`]] : []),
+      ['Conceptos que te corresponden', conceptos.map(nombreConcepto).join(', ')],
+      ...(aRevisar.length ? [['Qué buscar en el recibo', `${lista}. Compará cómo figuran en tu recibo.`]] : []),
       ...(lines.some(l => l.startsWith('- Revisá el tope')) ? [['Tope de tu convenio', 'Con tu sueldo, el tope del convenio podría bajar la indemnización. El informe te dice dónde buscarlo; si lo tenés, cargalo y recalculá.']] : []),
       ['Plazo de pago', '4 días hábiles desde el egreso']
     ],
@@ -244,7 +234,7 @@ export function liquidacionTeaser(lines) {
       'Cómo se calcula cada uno, con tus fechas y tu sueldo',
       'La base legal de cada concepto (Ley de Contrato de Trabajo, con la Ley 27.802)',
       'Una tabla para anotar lo que dice tu recibo y ver qué falta',
-      veredicto === 'a_favor' ? 'En qué conceptos buscar la diferencia y cómo reclamarla' : 'Qué controlar antes de firmar el recibo y cómo reclamar gratis si no te pagan'
+      'Qué controlar en el recibo y cómo pedir una revisión si encontrás diferencias'
     ]
   };
 }

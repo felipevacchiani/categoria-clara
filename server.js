@@ -845,12 +845,27 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     }
     fail(404,'No encontrado.');
   }
+  // Página para estudios contables: el cliente que ya demostró que repite. Precio con el cupón ESTUDIORF (40%).
+  if(method==='GET'&&path==='/estudios'){
+    const liq=getService('liquidacion-final'), full=price(liq);
+    const cup=one("SELECT * FROM coupons WHERE code='ESTUDIORF' AND active=1");
+    const conCupon=cup?ars(discounted(full,cup)):null;
+    return show('Para estudios contables',`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">Para estudios contables y liquidadores de sueldos</p><h1>Liquidaciones finales revisadas en 2 minutos</h1><p class="lead">Cuando un cliente despide o un empleado renuncia, cargás el caso y obtenés el informe completo: cada concepto con su importe, la fórmula y la base legal (LCT con la Ley 27.802), listo para revisar el recibo o explicárselo al cliente.</p>${conCupon?`<p class="offer-line">Precio para estudios: ${conCupon} por informe (en lugar de ${ars(full)}) con el código ESTUDIORF.</p>`:''}<a class="button cta-top" href="/servicios/liquidacion-final">Cargar un caso</a></div>
+    <section class="block"><h2>Para qué lo usan los estudios</h2><div class="method">
+      <div><h3>Controlar antes de pagar</h3><p>Verificás que la liquidación del cliente tenga todos los conceptos: vacaciones no gozadas, aguinaldo sobre preaviso e integración, indemnización con la base del art. 245 reformado.</p></div>
+      <div><h3>Explicarle al cliente</h3><p>Un PDF claro, concepto por concepto, para mandarle al empleador o al empleado sin armar la planilla a mano.</p></div>
+      <div><h3>Ahorrar tiempo en casos raros</h3><p>Período de prueba, despido con preaviso trabajado, horas extra y comisiones por promedio, tope de convenio con el piso del 67%.</p></div>
+    </div></section>
+    <section class="block"><h2>Así se ve el informe</h2><div style="max-width:30rem">${muestraLiquidacion()}</div></section>
+    <section class="block"><h2>Cómo se usa</h2><ol class="steps-list"><li>Cargás fechas, sueldo y motivo de egreso. Sin datos personales.</li><li>Ves gratis qué conceptos corresponden.</li><li>Si querés el informe completo, ponés el código ESTUDIORF al pagar y lo descargás al instante.</li></ol>
+    <p>¿Manejan muchos casos por mes? Escribinos a <a href="mailto:soporte@categoriaclara.com.ar">soporte@categoriaclara.com.ar</a> y armamos un pack o una factura mensual.</p></section>`,{canonical:'/estudios',description:'Informe de liquidación final para estudios contables: cada concepto con su importe, fórmula y base legal (LCT con Ley 27.802). Precio especial para estudios.'});
+  }
   if(method==='GET'&&path==='/guias'){
     const list=visibleCases().filter(c=>!isReclamo(getService(c.service)));
     const groups=shown().map(sv=>[sv,list.filter(c=>c.service===sv.slug)]).filter(([,g])=>g.length);
     return show('Guías prácticas',`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › <span>Guías</span></nav><div class="svc-head"><h1>Guías prácticas</h1><p class="lead">Monotributo, sueldo y despido, alquileres, préstamos, Ganancias y compras al exterior, explicados sin vueltas y con datos oficiales.</p></div>${groups.map(([sv,g])=>`<section class="block"><h2>${esc(pitch[sv.slug].title)}</h2><div class="guide-grid">${g.map(c=>`<a class="card guide-card" href="${caseUrl(c)}"><h3>${esc(c.title)}</h3><p>${esc(c.description||c.intro)}</p><span>Leer guía →</span></a>`).join('')}</div></section>`).join('')}`,{canonical:'/guias',description:'Guías prácticas para Argentina: Monotributo, aguinaldo, liquidación final, aumento de alquiler, costo de préstamos, Ganancias y compras al exterior.',jsonld:[crumbsLd([['Inicio','/'],['Guías','/guias']]),{'@context':'https://schema.org','@type':'ItemList',itemListElement:list.map((c,i)=>({'@type':'ListItem',position:i+1,url:origin+caseUrl(c),name:c.title}))}]});
   }
-  if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/mi-facturacion','0.5']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
+  if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/estudios','0.6'],['/mi-facturacion','0.5']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
   if(method==='GET'&&path==='/'){
     const main=getService(site.service)&&shown().includes(getService(site.service))?getService(site.service):shown()[0];
     const vitrina=vidriera().length?vidriera():shown();

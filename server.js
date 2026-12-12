@@ -462,7 +462,7 @@ if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>reciboFollowups().ca
 // máximo 25 por día, de lunes a viernes de 9 a 19 (Argentina), con baja en cada correo. Cuida la reputación del dominio que
 // también entrega los informes.
 db.exec("CREATE TABLE IF NOT EXISTS outreach(email TEXT PRIMARY KEY,nombre TEXT,segmento TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',sent_at TEXT,error TEXT,created TEXT NOT NULL)");
-const OUTREACH_DIA=25;
+const OUTREACH_DIA=25, OUTREACH_DESDE='2026-12-15'; // arranca el martes 15/12 (pedido del titular)
 const bajaToken=email=>createHmac('sha256',key||Buffer.from('dev')).update('baja:'+email).digest('hex').slice(0,32);
 const outreachMail=(o)=>{
   const saludo=o.nombre?`Hola, equipo de ${o.nombre}:`:'Hola, ¿cómo están?';
@@ -497,6 +497,7 @@ async function outreachNext(now=new Date()){
   const ar=new Date(now.getTime()-3*3600000), h=ar.getUTCHours(), d=ar.getUTCDay();
   if(d===0||d===6||h<9||h>=19) return 0;
   const hoy=ar.toISOString().slice(0,10);
+  if(hoy<OUTREACH_DESDE) return 0;
   const enviados=one("SELECT COUNT(*) n FROM outreach WHERE state='sent' AND substr(datetime(sent_at,'-3 hours'),1,10)=?",hoy).n;
   if(enviados>=OUTREACH_DIA) return 0;
   const o=one("SELECT * FROM outreach WHERE state='pending' ORDER BY created,rowid LIMIT 1");

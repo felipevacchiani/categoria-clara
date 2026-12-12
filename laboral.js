@@ -72,6 +72,7 @@ export const liquidacionFields = num => [
   { ...num('sueldo', 'Tu mejor sueldo bruto mensual del último año'), unit: 'pesos', hint: 'Si cobrás variables, cargá solo la parte fija y completá los adicionales por separado. Excluí aguinaldo y vacaciones.' },
   { ...choice('variable', '¿Cobrabas horas extra, comisiones o premios además del sueldo fijo?', VARIABLE), hint: 'Contá en cuántos de los últimos 12 meses los cobraste. Si fueron 6 o más, entran en la base de la indemnización (art. 245 LCT, Ley 27.802). Aguinaldo y vacaciones no cuentan.' },
   { ...num('promVariable', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:habitual', hint: 'Sumá lo que cobraste por horas extra, comisiones y premios en los últimos 6 meses y dividilo por 6.' },
+  { ...num('mejorVariable', 'Adicionales que cobraste en tu mejor mes del último año'), unit: 'pesos', show: 'variable:habitual', hint: 'El mes en que más cobraste entre sueldo y adicionales: cargá solo los adicionales de ese mes. Se usa para la indemnización por antigüedad, que toma el mejor mes (art. 245 LCT).' },
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
   { ...num('tomadas', 'Días de vacaciones que ya te tomaste este año'), unit: 'días', hint: 'Si no te tomaste ninguno, poné 0.' },
   { ...choice('preaviso', '¿Te avisaron del despido con anticipación?', PREAVISO), show: 'motivo:sin_causa' },
@@ -96,7 +97,11 @@ export function evaluateLiquidacion(x) {
   const prom = x.variable === 'habitual' ? x.promVariable : x.variable === 'ocasional' ? x.promOcasional : 0;
   if (x.variable && x.variable !== 'no' && !(prom > 0)) fail('Ingresá el promedio mensual de tus adicionales.');
   const R = S + prom; // remuneración total mensual estimada
-  const B = x.variable === 'habitual' ? R : S; // base del art. 245
+  // Base del art. 245: mejor remuneración mensual, normal y habitual (Ley 27.802). Con adicionales habituales se toma
+  // el mejor mes (sueldo + adicionales de ese mes), nunca menos que sueldo + promedio. El resto de los conceptos usa el promedio.
+  if (x.variable === 'habitual' && !(x.mejorVariable > 0)) fail('Ingresá los adicionales de tu mejor mes.');
+  const mejor = x.variable === 'habitual' ? Math.max(x.mejorVariable, prom) : 0;
+  const B = x.variable === 'habitual' ? S + mejor : S; // base del art. 245
   const items = []; // [concepto, importe, remunerativo, detalle]
 
   // 1. Días trabajados del mes de egreso.
@@ -166,7 +171,7 @@ export function evaluateLiquidacion(x) {
     `- Descuentos de ley (17% sobre días trabajados y aguinaldo): ${money(aportes)}.`,
     `- Total a cobrar estimado: ${money(neto)}.`
   ];
-  if (prom) lines.push(`- Adicionales: se sumó tu promedio de ${money(prom)} por mes a días trabajados, aguinaldo, vacaciones, preaviso e integración${x.variable === 'habitual' ? ' y a la base de la indemnización por antigüedad, porque son habituales' : '. No se sumó a la indemnización por antigüedad porque no los cobrás todos los meses'}.`);
+  if (prom) lines.push(`- Adicionales: se sumó tu promedio de ${money(prom)} por mes a días trabajados, aguinaldo, vacaciones, preaviso e integración${x.variable === 'habitual' ? ' ; para la indemnización por antigüedad se tomó tu mejor mes (${money(S + mejor)}), porque son habituales' : '. No se sumó a la indemnización por antigüedad porque no los cobrás todos los meses'}.`);
   if (comparar) {
     const grandes = [...items].sort((a, b) => b[1] - a[1]).slice(0, 3).map(i => `${i[0].toLowerCase()} (${money(i[1])})`);
     lines.push('--- COMPARACIÓN CON LO QUE COBRASTE ---',

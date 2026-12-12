@@ -61,14 +61,21 @@ test('AlquilerClaro: ajuste ICL posterior al último dato se proyecta, no se con
 test('Liquidación: adicionales variables y comparación con lo cobrado', () => {
   const base = { ingreso: '2019-03-10', egreso: '2026-11-20', sueldo: 1500000 };
   // Habituales: entran en la base del art. 245 (8 períodos x 1.800.000).
-  const h = liq({ ...base, variable: 'habitual', promVariable: 300000 });
+  const h = liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 300000 });
   assert.match(h, /art\. 245\): \$\s14\.400\.000,00/);
+  // Mejor mes con adicionales por encima del promedio: la base del art. 245 usa el mejor mes (8 x 2.000.000); el preaviso sigue con el promedio.
+  const hm = liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 500000 });
+  assert.match(hm, /art\. 245\): \$\s16\.000\.000,00/);
+  assert.match(hm, /preaviso: \$\s3\.600\.000,00/);
+  // Nunca por debajo de sueldo + promedio.
+  assert.match(liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 100000 }), /art\. 245\): \$\s14\.400\.000,00/);
+  assert.throws(() => liq({ ...base, variable: 'habitual', promVariable: 300000 }), /mejor mes/);
   assert.match(h, /preaviso: \$\s3\.600\.000,00/);
   // Ocasionales: suman al preaviso pero no a la base del art. 245 (8 x 1.500.000).
   const o = liq({ ...base, variable: 'ocasional', promOcasional: 300000 });
   assert.match(o, /art\. 245\): \$\s12\.000\.000,00/);
   assert.match(o, /preaviso: \$\s3\.600\.000,00/);
-  assert.throws(() => liq({ ...base, variable: 'habitual', promVariable: 0 }), /promedio mensual/);
+  assert.throws(() => liq({ ...base, variable: 'habitual', promVariable: 0, mejorVariable: 1 }), /promedio mensual/);
   // Comparación: a favor, en contra y coincidente.
   const lines = v => evaluateLiquidacion({ motivo: 'sin_causa', sueldo: 1500000, variable: 'no', tomadas: 0, preaviso: 'no', tope: 'no', ...base, ...v });
   const neto = Number(lines({ cobrado: 'no' })[0].match(/de \$\s([\d.,]+) en mano/)[1].replace(/\./g, '').replace(',', '.'));

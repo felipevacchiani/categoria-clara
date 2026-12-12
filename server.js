@@ -1003,7 +1003,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const t=preview.total;
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1><p class="lead headline">${esc(preview.headline)}</p>
-        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.label)}</p>${t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
+        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.hidden?'Lo que trae el informe en PDF':t.label)}</p>${t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
         <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>`}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>

@@ -142,12 +142,13 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   assert.doesNotMatch(all({egreso:'2026-11-30'}),/Integración del mes/);
   assert.throws(()=>evaluate(liq,{...base,egreso:'2018-01-01'}),/posterior/);
   const teaser=liq.teaser(evaluate(liq,base).lines);
-  // Oferta desde 2/12/2026: el total estimado es gratis; el detalle por concepto se paga.
+  // La vista previa enumera conceptos. Los importes quedan en el informe.
   assert.equal(teaser.layout,'total');
+  assert.equal(teaser.total.hidden,true);
   assert.match(teaser.total.neto,/^\$\s[\d.]+,\d{2}$/);
   assert.match(teaser.total.bruto,/^\$\s[\d.]+,\d{2}$/);
   assert.equal(teaser.cta,'Comprar mi informe por {precio}');
-  assert.match(teaser.facts[0][1],/^9\. El informe muestra cuánto vale cada uno/);
+  assert.match(teaser.facts[0][1],/Vacaciones no gozadas/);
   assert.match(teaser.facts[1][1],/^Vacaciones no gozadas, Aguinaldo sobre vacaciones no gozadas, Aguinaldo sobre preaviso, Integración del mes de despido y Aguinaldo sobre integración\./);
   assert.doesNotMatch(JSON.stringify(teaser.facts),/\$/); // el importe de cada concepto queda en el informe
   assert.deepEqual(teaser.datos[2],['Antigüedad','7 años y 8 meses']);
@@ -357,6 +358,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.doesNotMatch(teaser,/Corresponde a la categoría|84\.612|Ingresá o creá tu cuenta/);
   assert.equal((await fetch(local+'/servicios/monotributocheck',{method:'POST',body:new URLSearchParams(mono)})).status,403);
   const buy=values=>send('/servicios/monotributocheck',{...mono,action:'order',consent:'local-v1',...values});
+  assert.equal((await buy({email:'cliente@example.test'})).status,422);
   assert.equal((await buy({email:'cliente@example.test',email2:'otro@example.test'})).status,422);
   assert.equal((await buy({email:'no-es-un-correo',email2:'no-es-un-correo'})).status,422);
   assert.equal((await buy({email:'admin@example.test',email2:'admin@example.test'})).status,409);
@@ -481,4 +483,30 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(purged,/6 pedidos depurados/); // compra original, cupón, interna y los 3 pedidos viejos de caro
   assert.equal((await get(privatePath+'/pdf')).status,410);
   assert.match(await (await get(privatePath)).text(),/política de conservación/);
+
+  const liquidacion='/servicios/liquidacion-final';
+  const datos=formValues['liquidacion-final'];
+  const sinCobrar=await send(liquidacion,{...datos,action:'preview'});
+  assert.equal(sinCobrar.status,200);
+  const vistaSinCobrar=await sinCobrar.text();
+  assert.match(vistaSinCobrar,/¿Todavía no cobraste\?/);
+  assert.doesNotMatch(vistaSinCobrar,/name="email2"/);
+
+  const cobrada=await send(liquidacion,{...datos,cobrado:'si',pagado:'100.000',action:'preview'});
+  assert.equal(cobrada.status,200);
+  const vistaCobrada=await cobrada.text();
+  assert.doesNotMatch(vistaCobrada,/¿Todavía no cobraste\?/);
+  assert.ok(vistaCobrada.includes('El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.'));
+  assert.doesNotMatch(vistaCobrada,/100\.000,00/);
+
+  const compraLiquidacion=await send(liquidacion,{...datos,action:'order',consent:'local-v1',email:'liquidacion@example.test'});
+  assert.equal(compraLiquidacion.status,303);
+  assert.match(compraLiquidacion.headers.get('location'),/^https:\/\/sandbox\.mercadopago/);
+  const events=new DatabaseSync(env.DB_PATH);
+  try {
+    const etapas=events.prepare("SELECT kind FROM events WHERE slug='liquidacion-final' AND kind IN ('checkout_submit','begin_checkout') ORDER BY rowid").all();
+    assert.deepEqual(etapas.map(row=>row.kind),['checkout_submit','begin_checkout']);
+  } finally {
+    events.close();
+  }
 });

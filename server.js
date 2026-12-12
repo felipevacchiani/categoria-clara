@@ -458,6 +458,63 @@ async function reciboFollowups(now=Date.now()){
   return sent;
 }
 if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>reciboFollowups().catch(()=>console.error('Error en los correos de recibo')),600000).unref();
+// Contacto comercial con estudios contables y abogados laboralistas (mails públicos de sus sitios). Un solo correo por contacto,
+// máximo 25 por día, de lunes a viernes de 9 a 19 (Argentina), con baja en cada correo. Cuida la reputación del dominio que
+// también entrega los informes.
+db.exec("CREATE TABLE IF NOT EXISTS outreach(email TEXT PRIMARY KEY,nombre TEXT,segmento TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',sent_at TEXT,error TEXT,created TEXT NOT NULL)");
+const OUTREACH_DIA=25;
+const bajaToken=email=>createHmac('sha256',key||Buffer.from('dev')).update('baja:'+email).digest('hex').slice(0,32);
+const outreachMail=(o)=>{
+  const saludo=o.nombre?`Hola, equipo de ${o.nombre}:`:'Hola, ¿cómo están?';
+  const baja=`Si no quieren recibir más correos nuestros: ${origin}/baja-contacto?e=${encodeURIComponent(o.email)}&t=${bajaToken(o.email)}`;
+  if(o.segmento==='abogado') return ['Abogado laboralista recomendado · Categoría Clara',`${saludo}
+
+Les escribimos de Categoría Clara (categoriaclara.com.ar), una calculadora de liquidación final que usan cientos de trabajadores por semana, muchos de ellos recién despedidos.
+
+Estamos abriendo un espacio de «abogado laboralista recomendado» por ciudad, que aparece en el resultado de las personas despedidas, con el nombre del estudio y un botón para escribirles por WhatsApp. Es publicidad a precio fijo, sin comisiones por caso: la persona decide si los contacta.
+
+A los dos primeros estudios de cada ciudad les ofrecemos 30 días gratis, así ven cuántas consultas reciben antes de decidir. Si les interesa, respondan este correo y les contamos cómo sigue.
+
+Categoría Clara
+soporte@categoriaclara.com.ar
+
+${baja}`];
+  return ['Liquidaciones finales revisadas en 2 minutos · precio para estudios',`${saludo}
+
+Les escribimos de Categoría Clara (categoriaclara.com.ar). Armamos una herramienta para estudios que liquidan sueldos: cargan un caso de despido o renuncia y obtienen el informe de liquidación final con cada concepto, su importe, la fórmula y la base legal (LCT con la Ley 27.802), listo para controlar el recibo o explicárselo al cliente.
+
+Para estudios, cada informe sale 40% menos con el código ESTUDIORF. Pueden ver un ejemplo en ${origin}/estudios
+
+Si manejan muchos casos por mes, respondan este correo y armamos un pack o una factura mensual.
+
+Categoría Clara
+soporte@categoriaclara.com.ar
+
+${baja}`];
+};
+async function outreachNext(now=new Date()){
+  if(!env.RESEND_KEY||!env.MAIL_FROM) return 0;
+  const ar=new Date(now.getTime()-3*3600000), h=ar.getUTCHours(), d=ar.getUTCDay();
+  if(d===0||d===6||h<9||h>=19) return 0;
+  const hoy=ar.toISOString().slice(0,10);
+  const enviados=one("SELECT COUNT(*) n FROM outreach WHERE state='sent' AND substr(datetime(sent_at,'-3 hours'),1,10)=?",hoy).n;
+  if(enviados>=OUTREACH_DIA) return 0;
+  const o=one("SELECT * FROM outreach WHERE state='pending' ORDER BY created,rowid LIMIT 1");
+  if(!o) return 0;
+  const [asunto,texto]=outreachMail(o);
+  const r=await sendMail(o.email,asunto,texto,'outreach-'+hash(o.email).slice(0,24),'soporte@categoriaclara.com.ar').catch(e=>({ok:false,statusText:String(e.message)}));
+  if(r?.ok) sql("UPDATE outreach SET state='sent',sent_at=? WHERE email=?",time(),o.email);
+  else sql("UPDATE outreach SET state='failed',error=? WHERE email=?",String(r?.status||'')+' '+String(r?.statusText||'').slice(0,100),o.email);
+  return 1;
+}
+if(!process.argv[2]&&env.NODE_ENV!=='test') setInterval(()=>outreachNext().catch(()=>console.error('Error en el contacto comercial')),180000).unref();
+const outreachPanel=()=>{
+  const c=Object.fromEntries(all('SELECT state,COUNT(*) n FROM outreach GROUP BY state').map(r=>[r.state,r.n]));
+  const ult=all("SELECT email,segmento,state,sent_at FROM outreach WHERE state!='pending' ORDER BY sent_at DESC LIMIT 15");
+  return `<h2>Contacto comercial (estudios y abogados)</h2><p>Pendientes: <b>${c.pending||0}</b> · Enviados: <b>${c.sent||0}</b> · Fallidos: ${c.failed||0} · Bajas: ${c.baja||0}. Se envían hasta ${OUTREACH_DIA} por día, de lunes a viernes de 9 a 19, un solo correo por contacto.</p>
+  ${post('/admin/contactos','<label>Contactos (uno por línea: correo;nombre;segmento — segmento «contable» o «abogado»)<textarea name="lista" rows="6" required></textarea></label>'+button('Cargar contactos'))}
+  ${table(['Correo','Segmento','Estado','Enviado'],ult.map(r=>[esc(r.email),esc(r.segmento),esc(r.state),esc(r.sent_at||'')]))}`;
+};
 // Recordatorio único a quien empezó a pagar y no terminó: entre 1 y 24 horas después, una sola vez por pedido.
 db.exec('CREATE TABLE IF NOT EXISTS pending_reminders(order_id TEXT PRIMARY KEY,sent TEXT NOT NULL)');
 async function remindPending(now=Date.now()){
@@ -1118,6 +1175,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       <p class="muted small">Conteos de eventos: una persona puede generar varias visitas o vistas previas.</p>
       <h2>Eventos de conversión</h2>${table(['Servicio','Evento','Cantidad'],metrics.map(r=>[esc(r.slug),esc(r.kind),r.quantity]))}
       <h2>Google Ads: conversiones</h2><p>${adsFeedToken()?`Carga programada en Google Ads (Objetivos → Conversiones → Cargas → Programar, origen HTTPS): <code>${esc(origin)}/conversiones/${esc(adsFeedToken())}.csv</code>. Ventas con clic de Google en los últimos 90 días: ${one("SELECT COUNT(*) n FROM orders WHERE gclid IS NOT NULL AND state='ready' AND mode=? AND internal=0 AND COALESCE(test,0)=0",mode).n}.`:'Requiere DATA_KEY.'}</p>
+      ${outreachPanel()}
       ${arcaPanel()}
       <h2>Enviar un correo desde el sitio</h2>${post('/admin/correo','<label>Para<input name="to" type="email" required maxlength="254"></label><label>Asunto<input name="subject" required maxlength="200"></label><label>Texto<textarea name="body" required maxlength="8000" rows="10"></textarea></label><p class="muted small">Sale desde '+esc(env.MAIL_FROM||'el correo del sitio')+'; las respuestas llegan a soporte@categoriaclara.com.ar.</p>'+button('Enviar correo'))}
       <h2>Solicitudes de arrepentimiento</h2>${table(['Código','Pedido','Correo','Contenido entregado','Estado','Acción'],requests.map(r=>[esc(r.id),esc(r.reference),esc(r.email),esc(r.accessed_at?.slice(0,16).replace('T',' ')||'No'),esc(r.status),r.status==='received'?post('/admin/arrepentimiento',`<input type="hidden" name="id" value="${esc(r.id)}">`+button('Marcar atendida')):'—']))}`);
@@ -1155,6 +1213,26 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     event('recibo_return',lead.slug,undefined,'correo');
     const inputs=Object.entries(v).map(([k,x])=>`<input type="hidden" name="${esc(k)}" value="${esc(x)}">`).join('');
     return show('Tu resultado',`<h1>Tu resultado guardado</h1><section class="panel"><p>Tocá el botón para ver tu resultado de nuevo.</p>${post('/servicios/'+lead.slug,inputs+'<button name="action" value="preview">Ver mi resultado</button>').replace('<form ','<form id="retomar" ')}</section>`);
+  }
+  if(method==='GET'&&path==='/baja-contacto'){
+    const e=String(url.searchParams.get('e')||'').toLowerCase(), t=String(url.searchParams.get('t')||'');
+    if(e&&t===bajaToken(e)) sql("INSERT INTO outreach(email,segmento,state,created) VALUES (?,?,?,?) ON CONFLICT(email) DO UPDATE SET state='baja'",e,'baja','baja',time());
+    return show('Listo','<h1>No les vamos a escribir más</h1><section class="panel"><p>Quitamos esta dirección de nuestros contactos.</p></section>');
+  }
+  if(method==='POST'&&path==='/admin/contactos'){
+    if(!admin(user)) fail(403,'Área restringida.');
+    const v=await form(req);
+    let nuevos=0;
+    for(const linea of String(v.lista||'').split(/\r?\n/).slice(0,500)){
+      const [email,nombre,seg]=linea.split(';').map(x=>String(x||'').trim());
+      const e=email.toLowerCase();
+      if(!validEmail(e)||!['contable','abogado'].includes(seg)) continue;
+      if(one("SELECT 1 FROM users WHERE email=?",e)) continue; // clientes: no se les escribe por acá
+      const r=sql('INSERT OR IGNORE INTO outreach(email,nombre,segmento,created) VALUES (?,?,?,?)',e,nombre.slice(0,80)||null,seg,time());
+      nuevos+=Number(r.changes||0);
+    }
+    sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'contactos',`${nuevos} contactos cargados`,time());
+    return redirect(res,'/admin');
   }
   if(path==='/admin/arca.csr'||path.startsWith('/admin/arca/')){
     if(!admin(user)) fail(403,'Área restringida.');
@@ -1270,6 +1348,9 @@ if(process.argv[2]==='admin'){
   if(!/^[\w./-]+\.sqlite$/.test(target)||existsSync(target)) throw Error('Indicá un archivo .sqlite nuevo, sin espacios ni comillas.');
   db.exec(`VACUUM INTO '${target}'`);
   console.log(`Respaldo creado en ${target}. Guardá aparte la DATA_KEY: sin ella no se pueden leer los reclamos.`);
+} else if(process.argv[2]==='contactos'){
+  let n=0;for(let i=0;i<Number(process.argv[3]||1);i++) n+=await outreachNext(process.argv[4]?new Date(process.argv[4]):undefined);
+  console.log(`${n} correos comerciales procesados.`);
 } else if(process.argv[2]==='recibos'){
   console.log(`${await reciboFollowups()} correos de recibo enviados.`);
 } else if(process.argv[2]==='recordatorios'){

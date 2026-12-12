@@ -127,9 +127,11 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
   });
 }
 
-// --- Píxel de Meta: solo con consentimiento y solo en páginas públicas ---
+// --- Píxel de Meta y etiqueta de Google Ads: solo con consentimiento y solo en páginas públicas ---
 (() => {
   const PIXEL = '2022960318665094';
+  const GADS = 'AW-18594564530';
+  const GADS_VISTA = GADS + '/lZIiCKrrgL8dELKTyqJF'; // acción «Vista de página»
   const KEY = 'cc_px';
   const path = location.pathname;
   const privatePath = /^\/(p\/|cuenta|mi-facturacion|mis-reclamos|admin|api|arrepentimiento)/.test(path);
@@ -151,6 +153,13 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
     fbq('set', 'autoConfig', false, PIXEL);
     fbq('init', PIXEL);
     fbq('track', 'PageView');
+    window.dataLayer = window.dataLayer || [];
+    const gtag = window.gtag = function () { window.dataLayer.push(arguments); };
+    const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + GADS;
+    document.head.appendChild(g);
+    gtag('js', new Date());
+    gtag('config', GADS);
+    gtag('event', 'conversion', { send_to: GADS_VISTA, value: 1.0, currency: 'ARS' });
     const service = path.match(/^\/servicios\/([a-z0-9-]+)$/)?.[1];
     if (service) fbq('track', 'ViewContent', { content_ids: [service], content_type: 'product' });
     const order = document.querySelector('form[data-price]');
@@ -163,7 +172,7 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
   bar.className = 'cookie-bar';
   bar.setAttribute('role', 'dialog');
   bar.setAttribute('aria-label', 'Cookies');
-  bar.innerHTML = '<p>Usamos el píxel de Meta para medir nuestros anuncios en Instagram y Facebook. No carga hasta que aceptes. <a href="/privacidad">Más info</a></p><div><button type="button" data-v="0" class="ghost">Rechazar</button><button type="button" data-v="1">Aceptar</button></div>';
+  bar.innerHTML = '<p>Usamos el píxel de Meta y la etiqueta de Google Ads para medir nuestros anuncios. No cargan hasta que aceptes. <a href="/privacidad">Más info</a></p><div><button type="button" data-v="0" class="ghost">Rechazar</button><button type="button" data-v="1">Aceptar</button></div>';
   bar.addEventListener('click', e => {
     const v = e.target.dataset?.v; if (!v) return;
     set(v); bar.remove(); if (v === '1') load();

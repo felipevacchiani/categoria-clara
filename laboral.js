@@ -216,7 +216,9 @@ export function liquidacionTeaser(lines) {
   const caso = (lines[1].match(/^Caso: (.*?)\. Ingreso (\S+), egreso (\S+)\. Antigüedad: (.*)\.$/) || []);
   return {
     layout: 'total',
-    headline: 'Estos son los conceptos para revisar en tu liquidación final.',
+    headline: lines[0].startsWith('Resultado: el monto informado está ')
+      ? 'El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.'
+      : 'Estos son los conceptos para revisar en tu liquidación final.',
     total: { label: 'Total estimado en mano', neto, bruto, desc, hidden: true },
     datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
     cta: 'Comprar mi informe por {precio}',

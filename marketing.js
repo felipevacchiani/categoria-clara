@@ -116,13 +116,13 @@ pitch['liquidacion-final'] = {
   h1: 'Calculadora de liquidación final',
   seoTitle: 'Calculadora de liquidación final e indemnización por despido 2026',
   seoDescription: 'Calculá tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
-  tagline: 'Si renunciaste o te despidieron, calculá cuánto te tienen que pagar, con la reforma laboral 2026. Si ya cobraste, fijate si te pagaron bien.',
-  offer: 'Vista previa gratis. Informe con tu total y cada concepto por {precio}.',
+  tagline: 'Si renunciaste o te despidieron, cargá las fechas y tu sueldo para revisar qué conceptos corresponden en tu caso.',
+  offer: 'Ver los conceptos es gratis. El PDF con el total estimado y el detalle para comparar con tu recibo cuesta {precio}.',
   formCta: 'Ver mi resultado gratis',
   placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
   free: [
-    'Qué conceptos te corresponden y cuáles se olvidan más en los recibos',
-    'Si ya cobraste: si te pagaron de menos',
+    'Qué conceptos corresponden según los datos que cargaste',
+    'Qué revisar en tu recibo si ya cobraste',
     'Si tu sueldo hace que tengas que revisar el tope del convenio'
   ],
   includes: [
@@ -135,7 +135,7 @@ pitch['liquidacion-final'] = {
   ],
   steps: [
     ['Cargá tu caso', 'Cómo terminó la relación, las fechas, tu sueldo y, si ya cobraste, cuánto te pagaron. Sin datos personales.'],
-    ['Mirá tu resultado gratis', 'Te mostramos qué conceptos te corresponden y, si ya cobraste, si te pagaron de menos.'],
+    ['Mirá tu resultado gratis', 'Te mostramos qué conceptos revisar según tu caso.'],
     ['Si querés el detalle, comprá el PDF', 'Pagás con Mercado Pago y descargás el informe al instante, con cada concepto, su cálculo y su base legal.']
   ],
   method: [

@@ -84,3 +84,11 @@ test('Liquidación: adicionales variables y comparación con lo cobrado', () => 
   assert.match(liquidacionTeaser(lines({ cobrado: 'no' })).facts[0][1], /Vacaciones no gozadas/);
   assert.throws(() => lines({ cobrado: 'si', pagado: 0 }), /total que te pagaron/);
 });
+
+test('Liquidación: la habitualidad de los adicionales sigue el umbral de 6 de 12 meses del art. 245 (Ley 27.802)', async () => {
+  const {liquidacionFields} = await import('../laboral.js');
+  const variable = liquidacionFields((key, label) => ({key, label})).find(f => f.key === 'variable');
+  assert.match(variable.options.find(o => o.value === 'habitual').label, /6 o más de los últimos 12 meses/);
+  assert.match(variable.options.find(o => o.value === 'ocasional').label, /menos de 6 de los últimos 12 meses/);
+  assert.match(variable.hint, /art\. 245/);
+});

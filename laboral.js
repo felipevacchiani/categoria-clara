@@ -59,8 +59,8 @@ const MOTIVO = {
 const PREAVISO = { no: { label: 'No, me despidieron sin aviso previo' }, si: { label: 'Sí, me avisaron con anticipación (trabajé el preaviso)' } };
 const VARIABLE = {
   no: { label: 'No, cobro solo el sueldo fijo' },
-  habitual: { label: 'Sí, todos o casi todos los meses (horas extra, comisiones, premios)' },
-  ocasional: { label: 'Sí, pero solo algunos meses' }
+  habitual: { label: 'Sí, en 6 o más de los últimos 12 meses (horas extra, comisiones, premios)' },
+  ocasional: { label: 'Sí, pero en menos de 6 de los últimos 12 meses' }
 };
 const COBRADO = { no: { label: 'Todavía no' }, si: { label: 'Sí, ya me pagaron (quiero compararla)' } };
 const TOPE = { no: { label: 'No, o no lo sé (se calcula sin tope)' }, si: { label: 'Sí, sé el tope de mi convenio y quiero aplicarlo' } };
@@ -70,7 +70,7 @@ export const liquidacionFields = num => [
   { key: 'ingreso', label: 'Fecha de ingreso', type: 'date' },
   { key: 'egreso', label: 'Último día trabajado (fecha de egreso)', type: 'date' },
   { ...num('sueldo', 'Tu mejor sueldo bruto mensual del último año'), unit: 'pesos', hint: 'Si cobrás variables, cargá solo la parte fija y completá los adicionales por separado. Excluí aguinaldo y vacaciones.' },
-  choice('variable', '¿Cobrabas horas extra, comisiones o premios además del sueldo fijo?', VARIABLE),
+  { ...choice('variable', '¿Cobrabas horas extra, comisiones o premios además del sueldo fijo?', VARIABLE), hint: 'Contá en cuántos de los últimos 12 meses los cobraste. Si fueron 6 o más, entran en la base de la indemnización (art. 245 LCT, Ley 27.802). Aguinaldo y vacaciones no cuentan.' },
   { ...num('promVariable', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:habitual', hint: 'Sumá lo que cobraste por horas extra, comisiones y premios en los últimos 6 meses y dividilo por 6.' },
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
   { ...num('tomadas', 'Días de vacaciones que ya te tomaste este año'), unit: 'días', hint: 'Si no te tomaste ninguno, poné 0.' },

@@ -116,7 +116,7 @@ const isInternalEmail=e=>/^felipevacchiani[^@]*@gmail\.com$/.test(normEmail(e))|
 // Al arrancar: pedidos ya existentes de correos internos quedan marcados (y sus inicios de pago y compras dejan de contar).
 for(const o of db.prepare('SELECT o.id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.internal=0').all()) if(isInternalEmail(o.email)){
   db.prepare('UPDATE orders SET internal=1 WHERE id=?').run(o.id);
-  db.prepare('UPDATE events SET internal=1 WHERE id IN (?,?,?)').run('checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
+  db.prepare('UPDATE events SET internal=1 WHERE id IN (?,?,?,?)').run('submit:'+o.id,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
 }
 // Puentes entre servicios (por ejemplo, del aguinaldo a la liquidación final): se miden como página de entrada propia.
 const BRIDGES=['desde-aguinaldo'];
@@ -924,7 +924,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
   if(method==='GET'&&path==='/guias'){
     const list=visibleCases().filter(c=>!isReclamo(getService(c.service)));
     const groups=shown().map(sv=>[sv,list.filter(c=>c.service===sv.slug)]).filter(([,g])=>g.length);
-    return show('Guías prácticas',`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › <span>Guías</span></nav><div class="svc-head"><h1>Guías prácticas</h1><p class="lead">Liquidación final, aguinaldo, Monotributo y Ganancias, con ejemplos y fuentes oficiales.</p></div>${groups.map(([sv,g])=>`<section class="block"><h2>${esc(pitch[sv.slug].title)}</h2><div class="guide-grid">${g.map(c=>`<a class="card guide-card" href="${caseUrl(c)}"><h3>${esc(c.title)}</h3><p>${esc(c.description||c.intro)}</p><span>Leer guía →</span></a>`).join('')}</div></section>`).join('')}`,{canonical:'/guias',description:'Guías prácticas para Argentina: Monotributo, aguinaldo, liquidación final, aumento de alquiler, costo de préstamos, Ganancias y compras al exterior.',jsonld:[crumbsLd([['Inicio','/'],['Guías','/guias']]),{'@context':'https://schema.org','@type':'ItemList',itemListElement:list.map((c,i)=>({'@type':'ListItem',position:i+1,url:origin+caseUrl(c),name:c.title}))}]});
+    return show('Guías prácticas',`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › <span>Guías</span></nav><div class="svc-head"><h1>Guías prácticas</h1><p class="lead">Monotributo, sueldo y despido, alquileres, préstamos, Ganancias y compras al exterior, explicados sin vueltas y con datos oficiales.</p></div>${groups.map(([sv,g])=>`<section class="block"><h2>${esc(pitch[sv.slug].title)}</h2><div class="guide-grid">${g.map(c=>`<a class="card guide-card" href="${caseUrl(c)}"><h3>${esc(c.title)}</h3><p>${esc(c.description||c.intro)}</p><span>Leer guía →</span></a>`).join('')}</div></section>`).join('')}`,{canonical:'/guias',description:'Guías prácticas para Argentina: Monotributo, aguinaldo, liquidación final, aumento de alquiler, costo de préstamos, Ganancias y compras al exterior.',jsonld:[crumbsLd([['Inicio','/'],['Guías','/guias']]),{'@context':'https://schema.org','@type':'ItemList',itemListElement:list.map((c,i)=>({'@type':'ListItem',position:i+1,url:origin+caseUrl(c),name:c.title}))}]});
   }
   if(method==='GET'&&path==='/sitemap.xml') return plain(res,200,`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[['/','1.0'],['/guias','0.9'],...shown().map(x=>[pathFor(x),'0.9']),...visibleCases().map(c=>[caseUrl(c),'0.8']),['/estudios','0.6'],['/mi-facturacion','0.5']].map(([path,prio])=>`<url><loc>${esc(origin+path)}</loc><lastmod>${SEO_UPDATED}</lastmod><priority>${prio}</priority></url>`).join('')}</urlset>`,'application/xml; charset=utf-8');
   if(method==='GET'&&path==='/'){
@@ -974,6 +974,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const internal=internalNow()||(isInternalEmail(email)?1:0);
         if(internal) reqStore.getStore().internal=true; // el inicio de pago de este pedido tampoco cuenta
         sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal,gclid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal,gclidNow());
+        event('checkout_submit',s.slug,'submit:'+id,origen,channelNow(),internal);
         try {return redirect(res,await startCheckout(one('SELECT * FROM orders WHERE id=?',id),secret));}
         catch {return redirect(res,'/p/'+secret);}
       }
@@ -1145,7 +1146,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const since=periodo==='todo'?'0000':new Date(Date.now()-Number(periodo)*86400000).toISOString();
     const funnel=all(`SELECT slug,COALESCE(source,'ficha') source,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE kind IN ('view_item','start_form','preview','begin_checkout','purchase') AND internal=0 AND created>=? GROUP BY slug,COALESCE(source,'ficha') ORDER BY purchases DESC, views DESC`,since);
     const S=k=>`COUNT(DISTINCT CASE WHEN kind='${k}' THEN session END)`;
-    const bySlug=all(`SELECT slug,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases,${S('view_item')} sv,${S('start_form')} ss,${S('preview')} sp,${S('cta_click')} sc,${S('begin_checkout')} sb,${S('purchase')} sq FROM events WHERE internal=0 AND created>=? GROUP BY slug ORDER BY purchases DESC,views DESC`,since);
+    const bySlug=all(`SELECT slug,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases,${S('view_item')} sv,${S('start_form')} ss,${S('preview')} sp,${S('cta_click')} sc,${S('checkout_submit')} st,${S('begin_checkout')} sb,${S('purchase')} sq FROM events WHERE internal=0 AND created>=? GROUP BY slug ORDER BY purchases DESC,views DESC`,since);
     const byChannel=all(`SELECT COALESCE(channel,'directo') channel,slug,SUM(kind='view_item') views,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE internal=0 AND created>=? GROUP BY 1,2 HAVING views>0 OR purchases>0 ORDER BY purchases DESC,views DESC`,since);
     const revenue=all(`SELECT o.slug,COALESCE(o.channel,'directo') channel,COUNT(*) n,SUM(o.cents) cents FROM orders o WHERE o.approved_payment IS NOT NULL AND o.state IN ('ready','disputed') AND o.internal=0 AND o.test=0 AND o.mode=? AND o.created>=? GROUP BY 1,2 ORDER BY cents DESC`,mode,since);
     const drop=(a,b)=>a?Math.round((a-b)*1000/a)/10+'%':'—';
@@ -1160,7 +1161,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const requests=all('SELECT w.*,o.accessed_at FROM withdrawals w LEFT JOIN orders o ON o.id=w.reference ORDER BY w.created DESC LIMIT 100');
     const periodNav=`<p class="muted small">Período: ${[['7','7 días'],['30','30 días'],['todo','Todo']].map(([v,l])=>v===periodo?`<b>${l}</b>`:`<a href="/admin?periodo=${v}">${l}</a>`).join(' · ')}</p>`;
     return show('Administración',`<div class="account-bar"><span>Sesión: <b>${esc(user.email)}</b></span>${post('/salir','<button class="link">Cerrar sesión</button>')}</div><h1>Administración</h1>
-      <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
+      <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Confirmación enviada','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.st,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
       <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba. Desde el 29/11/2026 tampoco cuentan robots ni rastreadores.</p>
       <h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
       <h2>Canal y servicio</h2>${table(['Canal','Servicio','Visitas','Vistas previas','Inicios de pago','Compras','Visita → compra'],byChannel.map(r=>[esc(r.channel),esc(r.slug),r.views,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views)]))}
@@ -1191,7 +1192,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     if(!o) fail(404,'Pedido inexistente.');
     const t=o.test?0:1;
     sql('UPDATE orders SET test=? WHERE id=?',t,o.id);
-    sql('UPDATE events SET internal=? WHERE id IN (?,?,?)',t,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
+    sql('UPDATE events SET internal=? WHERE id IN (?,?,?,?)',t,'submit:'+o.id,'checkout:'+o.id,'purchase:'+o.id,'report:'+o.id);
     sql('INSERT INTO admin_log VALUES (?,?,?,?,?)',randomUUID(),user.id,'pedido',`${o.id}: ${t?'marcado como prueba':'vuelve a contar'}`,time());
     return redirect(res,'/admin');
   }

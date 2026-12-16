@@ -175,3 +175,4 @@ details.sample{margin:1rem 0;border:1px solid var(--border);border-radius:.45rem
 .recibo{max-width:40rem;margin-top:1.5rem;border-left:4px solid var(--accent)}.recibo h2{margin-top:0;font-size:1.3rem}
 .recibo button{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink)}
 pre.snippet{white-space:pre-wrap;word-break:break-all;background:var(--surface);border:1px solid var(--border);border-radius:.4rem;padding:.7rem;font-size:.85rem}
+.total-amount.falta{color:var(--accent)}

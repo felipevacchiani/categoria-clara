@@ -218,15 +218,19 @@ export function liquidacionTeaser(lines) {
   const aRevisar = conceptos.filter(l => CONCEPTOS_A_REVISAR.some(r => r.test(l.slice(2)))).map(nombreConcepto);
   const lista = aRevisar.length > 1 ? `${aRevisar.slice(0, -1).join(', ')} y ${aRevisar.at(-1)}` : aRevisar[0];
   const neto = importe(lines, /^- Total a cobrar estimado/), bruto = importe(lines, /^- Total bruto/), desc = importe(lines, /^- Descuentos de ley/);
+  // Si informó lo que cobró y quedó por debajo, mostramos cuánto le faltaría cobrar (redondeado a miles): es el motivo para comprar.
+  const difTxt = lines[0].match(/^Resultado: el monto informado está \$\s?([\d.]+),\d{2} por debajo/);
+  const difNum = difTxt ? Number(difTxt[1].replace(/\./g, '')) : 0;
+  const falta = difNum > 0 ? money(Math.max(1000, Math.round(difNum / 1000) * 1000)).replace(/,00$/, '') : '';
   const caso = (lines[1].match(/^Caso: (.*?)\. Ingreso (\S+), egreso (\S+)\. Antigüedad: (.*)\.$/) || []);
   return {
     layout: 'total',
-    headline: lines[0].startsWith('Resultado: el monto informado está ')
-      ? 'El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.'
+    headline: falta
+      ? `Según tu estimación, te faltarían cobrar unos ${falta}. Revisá estos conceptos en tu recibo.`
       : 'Estos son los conceptos para revisar en tu liquidación final.',
-    total: { label: 'Total estimado en mano', neto, bruto, desc, hidden: true },
+    total: { label: 'Total estimado en mano', neto, bruto, desc, hidden: true, falta },
     datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
-    cta: 'Comprar mi informe por {precio}',
+    cta: falta ? 'Ver qué te falta cobrar por {precio}' : 'Comprar mi informe por {precio}',
     facts: [
       ['Conceptos que te corresponden', conceptos.map(nombreConcepto).join(', ')],
       ...(aRevisar.length ? [['Qué buscar en el recibo', `${lista}. Compará cómo figuran en tu recibo.`]] : []),

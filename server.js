@@ -105,7 +105,7 @@ const internalNow=()=>reqStore.getStore()?.internal?1:0;
 const BOT_UA=/bot|crawl|spider|slurp|preview|fetch|monitor|scan|curl|wget|python|go-http|java\/|okhttp|axios|node|headless|lighthouse|pingdom|uptime|facebookexternalhit|whatsapp|telegram|discord|semrush|ahrefs|mj12|dataprovider|bytespider|gptbot|claudebot|perplexity|ccbot/i;
 const botNow=()=>!!reqStore.getStore()?.bot;
 const event=(kind,slug,id=randomUUID(),source=null,channel=channelNow(),internal=internalNow(),session=sessionNow())=>{
-  if(botNow()&&['view_item','start_form','preview','cta_click'].includes(kind)) return;
+  if(botNow()&&['view_item','start_form','preview','preview_falta','cta_click'].includes(kind)) return;
   if(kind==='preview'&&session&&!one("SELECT 1 FROM events WHERE session=? AND slug=? AND kind='start_form'",session,slug)) sql('INSERT OR IGNORE INTO events(id,kind,slug,created,source,channel,session,internal) VALUES (?,?,?,?,?,?,?,?)',randomUUID(),'start_form',slug,time(),source,channel||'directo',session,internal);
   return sql('INSERT OR IGNORE INTO events(id,kind,slug,created,source,channel,session,internal) VALUES (?,?,?,?,?,?,?,?)',id,kind,slug,time(),source,channel||'directo',session,internal);
 };
@@ -1001,9 +1001,10 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       const cta=`<a class="button cta-top" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a>`;
       if(total){
         const t=preview.total;
+        if(t.falta) event('preview_falta',s.slug,undefined,origen);
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1><p class="lead headline">${esc(preview.headline)}</p>
-        <section class="total-card" aria-label="Total estimado"><p class="total-label">${esc(t.hidden?'Lo que trae el informe en PDF':t.label)}</p>${t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
+        <section class="total-card" aria-label="Total estimado">${t.falta?`<p class="total-label">Te faltarían cobrar unos</p><p class="total-amount falta">${esc(t.falta)}</p><p class="total-note">Es la diferencia entre lo que cobraste y lo que estimamos según la ley. El informe te muestra en qué conceptos está, con su importe y su base legal, para reclamarla.</p>`:`<p class="total-label">${esc(t.hidden?'Lo que trae el informe en PDF':t.label)}</p>`}${t.falta?'':t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
         <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>`}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>

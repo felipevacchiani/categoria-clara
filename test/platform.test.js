@@ -496,7 +496,13 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.equal(cobrada.status,200);
   const vistaCobrada=await cobrada.text();
   assert.doesNotMatch(vistaCobrada,/¿Todavía no cobraste\?/);
-  assert.ok(vistaCobrada.includes('El monto que informaste queda por debajo de lo estimado. Revisá estos conceptos.'));
+  assert.match(vistaCobrada,/Según tu estimación, te faltarían cobrar unos \$\s?[\d.]+000\. Revisá estos conceptos en tu recibo\./);
+  assert.match(vistaCobrada,/<p class="total-amount falta">\$\s?[\d.]+000<\/p>/);
+  assert.match(vistaCobrada,/Ver qué te falta cobrar por /);
+  assert.doesNotMatch(vistaSinCobrar,/te faltarían cobrar|total-amount falta/i);
+  // Si cobró dentro de lo estimado, no se muestra faltante.
+  const vistaBien=await (await send(liquidacion,{...datos,cobrado:'si',pagado:'999.999.999',action:'preview'})).text();
+  assert.doesNotMatch(vistaBien,/te faltarían cobrar/i);
   assert.doesNotMatch(vistaCobrada,/100\.000,00/);
 
   const compraLiquidacion=await send(liquidacion,{...datos,action:'order',consent:'local-v1',email:'liquidacion@example.test'});

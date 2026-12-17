@@ -1,5 +1,6 @@
 import {TABLE as MONO_TABLE,RECATEGORIZACION} from './monotributo.js';
-import {NORMAS} from './laboral.js';
+import {control, portada, encuesta, panelControl, comparador, planes, senal, variante} from './control.js';
+import {NORMAS,detalleLiquidacion} from './laboral.js';
 import * as arca from './arca.js';
 import {createServer} from 'node:http';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -274,9 +275,10 @@ function acceptPayment(payment, order) {
       sql("UPDATE orders SET state='ready', approved_payment=? WHERE id=?",paymentId,order.id);
       sql('INSERT INTO deliveries(order_id) VALUES (?)',order.id);
       if(arcaReady()&&live&&!current.internal&&!current.test) sql('INSERT OR IGNORE INTO arca_invoices(order_id,created) VALUES (?,?)',order.id,time());
-      event('purchase',order.slug,'purchase:'+order.id,order.source,order.channel,order.internal||order.test?1:0,null);
+      const original=one("SELECT session FROM events WHERE id IN (?,?) AND session IS NOT NULL ORDER BY CASE kind WHEN 'checkout_submit' THEN 0 ELSE 1 END LIMIT 1",'submit:'+order.id,'checkout:'+order.id)?.session??null;
+      event('purchase',order.slug,'purchase:'+order.id,order.source,order.channel,order.internal||order.test?1:0,original);
       if(current.coupon) sql('UPDATE coupons SET used=used+1 WHERE code=?',current.coupon);
-      event('report_delivered',order.slug,'report:'+order.id,order.source,order.channel,order.internal||order.test?1:0,null);
+      event('report_delivered',order.slug,'report:'+order.id,order.source,order.channel,order.internal||order.test?1:0,original);
     }
     const next=payment.status==='refunded'?'refunded':
       partial||['charged_back','in_mediation'].includes(payment.status)?'disputed':null;
@@ -726,7 +728,7 @@ async function route(req,res) {
   if(method==='GET'&&path==='/e1199d0c7bb97c888b899f433ad9bf21.txt') return plain(res,200,'e1199d0c7bb97c888b899f433ad9bf21');
   if(method==='GET'&&path==='/manifest.webmanifest') return plain(res,200,JSON.stringify({name:'Categoría Clara',short_name:'Categoría Clara',start_url:'/',display:'browser',background_color:'#f6f2ea',theme_color:'#16181d',icons:[{src:'/icon-192.png',sizes:'192x192',type:'image/png'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'}]}),'application/manifest+json');
   if(method==='GET'&&path==='/og.png') {res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'});return res.end(readFileSync(new URL('./public/og.png',import.meta.url)));}
-  if(method==='GET'&&['/style.css','/site.js','/portal.js'].includes(path)) return plain(res,200,readFileSync(new URL('./public'+path,import.meta.url)),path.endsWith('css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
+  if(method==='GET'&&['/style.css','/site.js','/portal.js','/comparar.js'].includes(path)) return plain(res,200,readFileSync(new URL('./public'+path,import.meta.url)),path.endsWith('css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');
   const user=identity(req);
   if(admin(user)) reqStore.getStore().internal=true;
   const show=(title,body,options)=>page(res,title,body,{user,...options});
@@ -911,7 +913,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const cup=one("SELECT * FROM coupons WHERE code='ESTUDIORF' AND active=1");
     const conCupon=cup?ars(discounted(full,cup)):null;
     return show('Para estudios contables',`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">Para estudios contables y liquidadores de sueldos</p><h1>Liquidaciones finales revisadas en 2 minutos</h1><p class="lead">Cuando un cliente despide o un empleado renuncia, cargás el caso y obtenés el informe completo: cada concepto con su importe, la fórmula y la base legal (LCT con la Ley 27.802), listo para revisar el recibo o explicárselo al cliente.</p>${conCupon?`<p class="offer-line">Precio para estudios: ${conCupon} por informe (en lugar de ${ars(full)}) con el código ESTUDIORF.</p>`:''}<a class="button cta-top" href="/servicios/liquidacion-final">Cargar un caso</a></div>
-    <section class="block"><h2>Para qué lo usan los estudios</h2><div class="method">
+    ${planes}<section class="block"><h2>Para qué lo usan los estudios</h2><div class="method">
       <div><h3>Controlar antes de pagar</h3><p>Verificás que la liquidación del cliente tenga todos los conceptos: vacaciones no gozadas, aguinaldo sobre preaviso e integración, indemnización con la base del art. 245 reformado.</p></div>
       <div><h3>Explicarle al cliente</h3><p>Un PDF claro, concepto por concepto, para mandarle al empleador o al empleado sin armar la planilla a mano.</p></div>
       <div><h3>Ahorrar tiempo en casos raros</h3><p>Período de prueba, despido con preaviso trabajado, horas extra y comisiones por promedio, tope de convenio con el piso del 67%.</p></div>
@@ -971,6 +973,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         const id=randomUUID();
         const secret=randomBytes(32).toString('hex');
         const document={title:'Categoría Clara · '+s.name,lines:resultLines(s,result.lines,id)};
+        if(s.slug==='liquidacion-final') document.rubros=detalleLiquidacion(result.input).rubros;
         const internal=internalNow()||(isInternalEmail(email)?1:0);
         if(internal) reqStore.getStore().internal=true; // el inicio de pago de este pedido tampoco cuenta
         sql('INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed,source,channel,coupon,list_cents,internal,gclid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,account.id,s.slug,s.version,finalCents,'pending',seal(JSON.stringify(document)),time(),policy,mode,hash(secret),seal(secret),origen,channelNow(),coupon?.code||null,cents,internal,gclidNow());
@@ -1001,21 +1004,22 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       const cta=`<a class="button cta-top" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a>`;
       if(total){
         const t=preview.total;
+        const detalle=detalleLiquidacion(result.input);
+        const version=variante(sessionNow(),detalle.estado);
+        if(!botNow()) event('lf_'+detalle.estado+'_'+version,s.slug,undefined,origen);
         if(t.falta) event('preview_falta',s.slug,undefined,origen);
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
-        return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1><p class="lead headline">${esc(preview.headline)}</p>
-        <section class="total-card" aria-label="Total estimado">${t.falta?`<p class="total-label">Te faltarían cobrar unos</p><p class="total-amount falta">${esc(t.falta)}</p><p class="total-note">Es la diferencia entre lo que cobraste y lo que estimamos según la ley. El informe te muestra en qué conceptos está, con su importe y su base legal, para reclamarla.</p>`:`<p class="total-label">${esc(t.hidden?'Lo que trae el informe en PDF':t.label)}</p>`}${t.falta?'':t.hidden?`<p class="total-note">El PDF incluye el total estimado, los descuentos y el importe de cada concepto para comparar con tu recibo.</p>`:`<p class="total-amount">${esc(t.neto)}</p>
-        <dl class="total-rows"><dt>Total bruto</dt><dd>${esc(t.bruto)}</dd><dt>Descuentos de ley (17%)</dt><dd>− ${esc(t.desc)}</dd>${t.extra?`<dt><b>${esc(t.extra[0])}</b></dt><dd><b>${esc(t.extra[1])}</b></dd>`:''}</dl>`}
+        return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1>${control(detalle,version,preview,result.input,esc)}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <a class="button cta-top cta-first" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a><p class="muted small cta-sub">Informe en PDF al instante · Pago único con Mercado Pago</p>
-        <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>El informe te muestra cuánto te tienen que pagar, cuánto vale cada concepto, cómo se calcula y en qué artículo se apoya, para compararlo con tu recibo antes de firmar.</p>
+        <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>Compará cada importe estimado con el recibo. El PDF explica las fórmulas y la base legal. Después de pagar también podés pegar los conceptos del recibo y revisar las diferencias en pantalla.</p>
         <h3>El informe incluye</h3>${checks(preview.includes)}
-        <details class="sample"><summary>Ver una página de ejemplo del informe</summary>${muestraLiquidacion()}</details>
+        <section class="sample" data-muestra><h3>Una página de ejemplo · datos ficticios</h3>${muestraLiquidacion()}</section>
         <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${cta}${trust}</section>
         <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
         ${values.cobrado==='no'?`<section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>`: ''}
-        ${alcanceLiquidacion(sourceName,sourceUrl)}`);
+        ${encuesta}${alcanceLiquidacion(sourceName,sourceUrl)}`);
       }
       return show(info.title,`<a href="${path}">Editar los datos</a><h1>${!isReclamo(s)?'Tu resultado':'Tu reclamo está listo'}</h1>${preview.headline?`<p class="lead headline">${esc(preview.headline)}</p>`:''}<div class="cta-wrap">${cta}${trust}</div><div class="svc-grid"><section class="panel"><h2>Vista previa</h2><dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <h3>${!isReclamo(s)?'El informe completo incluye':'El PDF completo incluye'}</h3>${checks(preview.includes)}
@@ -1025,7 +1029,8 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const entrada=sourceOf(url.searchParams.get('origen')||'ficha');
     event('view_item',s.slug,undefined,entrada);
     const defaults={envio:today(),plazo:'10'};
-    return show(info.title,`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">${esc(s.name)}</p><h1>${esc(info.h1||info.title)}</h1><p class="lead">${esc(info.tagline)}</p>${info.offer&&cents?`<p class="offer-line">${esc(info.offer.replace('{precio}',ars(cents)))}</p><a class="button cta-top" href="#calcular">${esc(info.formCta)}</a>`:''}</div>
+    if(s.slug==='liquidacion-final'&&['si','no'].includes(url.searchParams.get('cobrado'))) defaults.cobrado=url.searchParams.get('cobrado');
+    return show(info.title,`<div class="svc-head"><a href="/">Inicio</a><p class="eyebrow dark">${esc(s.name)}</p><h1>${esc(info.h1||info.title)}</h1><p class="lead">${esc(info.tagline)}</p>${info.offer&&cents?`<p class="offer-line">${esc(info.offer.replace('{precio}',ars(cents)))}</p>${s.slug==='liquidacion-final'?portada:'<a class="button cta-top" href="#calcular">'+esc(info.formCta)+'</a>'}`:''}</div>
     <div class="svc-grid"><section class="panel" id="calcular"><h2>${!isReclamo(s)?'Cargá tus números':'Contanos qué pasó'}</h2><p class="muted">${!isReclamo(s)?'No te pedimos clave fiscal, DNI ni datos personales. Escribí los montos como siempre: 1.250.000,50.':'No incluyas DNI ni datos de otras personas: tus datos personales los completás vos en la nota antes de enviarla.'}</p>
     ${serviceForm(s,entrada,defaults,info,cents)}${s.slug==='monotributocheck'?'<p class="muted small">¿Ya sabés tu categoría y querés hacer el trámite? <a href="/guias/como-recategorizarse-en-arca-paso-a-paso">Mirá el instructivo paso a paso</a>.</p>':''}</section>
     <aside class="panel aside">${info.free?`<h2>Gratis</h2>${checks(info.free)}<h2>Informe en PDF${cents?` · ${ars(cents)}`:''}</h2><p class="muted small">Opcional. Pagás solo si querés el detalle.</p>${checks(info.includes)}${muestraLiquidacion()}`:`<h2>Qué recibís</h2>${checks(info.includes)}${cents?`<p class="price">${ars(cents)}</p><p class="muted small">Ves la vista previa gratis y pagás solo si querés el PDF.</p>`:''}${mock(s,info)}`}<p class="muted small">Fuente: <a href="${esc(sourceUrl)}">${esc(sourceName)}</a></p></aside></div>
@@ -1052,7 +1057,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const description=landing.description||landing.intro;
     return show(landing.title,`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › ${!isReclamo(s)?'<a href="/guias">Guías</a>':`<a href="${pathFor(s)}">${esc(info.title)}</a>`} › <span>${esc(landing.title)}</span></nav><div class="svc-head"><h1>${esc(landing.title)}</h1><p class="lead">${esc(landing.intro)}</p>${!caso?`<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos</a>`:''}</div>${articleTop?`<article class="guide">${articleTop}</article>`:''}${!caso?nextBox(info,s.slug):''}
     <div class="svc-grid" id="calcular"><section class="panel"><h2>${caso?'Armá tu reclamo':'Calculá tu caso'}</h2><p class="muted">${caso?'No incluyas DNI ni datos de otras personas: tus datos personales los completás vos en la nota antes de enviarla.':'No te pedimos clave fiscal ni datos personales.'}</p>
-    ${serviceForm(s,landing.path,defaults,info,cents)}</section>
+    ${serviceForm(s,landing.path,{...defaults,...({'indemnizacion-por-despido-reforma-laboral-2026':{motivo:'sin_causa'},'cuanto-me-corresponde-si-renuncio':{motivo:'renuncia'},'como-saber-si-mi-liquidacion-final-esta-bien':{cobrado:'si'}}[landing.path]||{})},info,cents)}</section>
     <aside class="panel aside">${aside}${cents?`<p class="price">${ars(cents)}</p><p class="muted small">Ves el resultado gratis y pagás solo si querés el informe completo.</p>`:''}</aside></div>
     ${articleRest?`<article class="guide">${articleRest}</article>`:''}${!caso?'<a class="sticky-cta" href="#calcular">Calculá tu caso en 2 minutos</a>':''}
     ${landing.steps?`<section class="block"><h2>Paso a paso en ARCA</h2><ol class="howto">${landing.steps.map(([t,d])=>`<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>`:''}${stepsHtml(info)}${faqHtml(guideFaq)}${relatedGuides(landing.path,s.slug)}`,{canonical:path,description,jsonld:[articleLd(landing.title,description,path),crumbsLd([['Inicio','/'],...(!isReclamo(s)?[['Guías','/guias']]:[]),[landing.title,path]]),serviceLd(landing.title,description,path,cents),faqLd(guideFaq)]});
@@ -1063,6 +1068,11 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const chunks=[];let size=0;
     for await(const chunk of req){size+=chunk.length;if(size>1024) return plain(res,413,'');chunks.push(chunk);}
     const values=Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
+    if(values.slug==='liquidacion-final'&&senal(values.kind)){
+      if(!botNow()&&sessionNow()) event(values.kind,values.slug,'lf:'+sessionNow()+':'+values.kind,sourceOf(values.origen));
+      return plain(res,204,'');
+    }
+    if(values.kind&&values.kind!=='cta') return plain(res,204,'');
     if(shown().some(x=>x.slug===values.slug)) event(values.kind==='cta'?'cta_click':'start_form',values.slug,undefined,sourceOf(values.origen));
     return plain(res,204,'');
   }
@@ -1133,7 +1143,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     if(ready) sql('UPDATE orders SET accessed_at=COALESCE(accessed_at,?) WHERE id=?',time(),order.id);
     const name=getService(order.slug)?.name||'Pedido';
     const body=order.purged_at?'<p>El contenido de este pedido se eliminó por la política de conservación de datos.</p>'
-      :ready?`<p class="status">Pago acreditado</p><p>${!isReclamo(getService(order.slug))?'Tu informe está listo':'Tu nota está lista'}. También te enviamos este enlace por correo.</p>${link(self+'/pdf','Descargar PDF')}${order.slug==='monotributocheck'?portalInvite(order):''}`
+      :ready?`<p class="status">Pago acreditado</p><p>${!isReclamo(getService(order.slug))?'Tu informe está listo':'Tu nota está lista'}. También te enviamos este enlace por correo.</p>${link(self+'/pdf','Descargar PDF')}${order.slug==='liquidacion-final'&&order.result?comparador(JSON.parse(unseal(order.result)).rubros,esc):''}${order.slug==='monotributocheck'?portalInvite(order):''}`
       :order.state==='pending'?`<div data-autorefresh><p>Estamos esperando la confirmación de Mercado Pago. Esta página se actualiza sola.</p></div><p class="muted small">Si todavía no pagaste, podés hacerlo ahora.</p>${post(self+'/checkout',button('Pagar con Mercado Pago'))}`
       :`<p>${esc(statuses[order.state])}</p>`;
     return show(name,`<h1>${!isReclamo(getService(order.slug))?'Tu informe':'Tu reclamo'}</h1><section class="panel"><p class="muted small">${esc(name)} · Pedido ${esc(order.id)} · ${ars(order.cents)}${order.mode==='test'?' · Ambiente de prueba':''}</p>${body}<p class="muted small">Guardá este enlace: es privado y te da acceso a tu compra.</p></section>${ready?noteBlock(order):''}`);
@@ -1146,7 +1156,10 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const periodo=['7','30','todo'].includes(url.searchParams.get('periodo'))?url.searchParams.get('periodo'):'7';
     const since=periodo==='todo'?'0000':new Date(Date.now()-Number(periodo)*86400000).toISOString();
     const funnel=all(`SELECT slug,COALESCE(source,'ficha') source,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE kind IN ('view_item','start_form','preview','begin_checkout','purchase') AND internal=0 AND created>=? GROUP BY slug,COALESCE(source,'ficha') ORDER BY purchases DESC, views DESC`,since);
-    const S=k=>`COUNT(DISTINCT CASE WHEN kind='${k}' THEN session END)`;
+    // Recupera sesiones históricas solo por el mismo pedido, sin alterar eventos ni adivinar identidades.
+    const S=k=>k==='purchase' ? `COUNT(DISTINCT CASE WHEN kind='purchase' THEN COALESCE(session,
+       (SELECT e.session FROM events e WHERE e.id='submit:'||substr(events.id,10)),
+       (SELECT e.session FROM events e WHERE e.id='checkout:'||substr(events.id,10))) END)` : `COUNT(DISTINCT CASE WHEN kind='${k}' THEN session END)`;
     const bySlug=all(`SELECT slug,SUM(kind='view_item') views,SUM(kind='start_form') starts,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases,${S('view_item')} sv,${S('start_form')} ss,${S('preview')} sp,${S('cta_click')} sc,${S('checkout_submit')} st,${S('begin_checkout')} sb,${S('purchase')} sq FROM events WHERE internal=0 AND created>=? GROUP BY slug ORDER BY purchases DESC,views DESC`,since);
     const byChannel=all(`SELECT COALESCE(channel,'directo') channel,slug,SUM(kind='view_item') views,SUM(kind='preview') previews,SUM(kind='begin_checkout') checkouts,SUM(kind='purchase') purchases FROM events WHERE internal=0 AND created>=? GROUP BY 1,2 HAVING views>0 OR purchases>0 ORDER BY purchases DESC,views DESC`,since);
     const revenue=all(`SELECT o.slug,COALESCE(o.channel,'directo') channel,COUNT(*) n,SUM(o.cents) cents FROM orders o WHERE o.approved_payment IS NOT NULL AND o.state IN ('ready','disputed') AND o.internal=0 AND o.test=0 AND o.mode=? AND o.created>=? GROUP BY 1,2 ORDER BY cents DESC`,mode,since);
@@ -1164,7 +1177,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     return show('Administración',`<div class="account-bar"><span>Sesión: <b>${esc(user.email)}</b></span>${post('/salir','<button class="link">Cerrar sesión</button>')}</div><h1>Administración</h1>
       <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Confirmación enviada','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.st,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
       <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba. Desde el 29/11/2026 tampoco cuentan robots ni rastreadores.</p>
-      <h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
+      ${panelControl(all,since,table,esc,mode)}<h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
       <h2>Canal y servicio</h2>${table(['Canal','Servicio','Visitas','Vistas previas','Inicios de pago','Compras','Visita → compra'],byChannel.map(r=>[esc(r.channel),esc(r.slug),r.views,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views)]))}
       <h2>Ingresos por servicio y canal (${live?'producción':'prueba'})</h2>${table(['Servicio','Canal','Ventas','Ingresos'],revenue.map(r=>[esc(r.slug),esc(r.channel),r.n,ars(r.cents)]))}
       <p class="muted small">Para el costo por venta, dividí el gasto del período en Google Ads o Meta por las compras de ese canal.</p>

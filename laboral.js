@@ -82,7 +82,8 @@ export const liquidacionFields = num => [
   { ...num('pagado', 'Total que te pagaron, en mano'), unit: 'pesos', show: 'cobrado:si', hint: 'El neto que cobraste por la liquidación final (el "total a cobrar" del recibo).' }
 ];
 
-export function evaluateLiquidacion(x) {
+export function evaluateLiquidacion(x) { return detalleLiquidacion(x).lines; }
+export function detalleLiquidacion(x) {
   const tIn = utc(x.ingreso), tOut = utc(x.egreso);
   if (!(tOut >= tIn)) fail('La fecha de egreso tiene que ser posterior a la de ingreso.');
   if (tOut - tIn > 60 * 366 * DAY) fail('Revisá la fecha de ingreso.');
@@ -205,7 +206,8 @@ export function evaluateLiquidacion(x) {
     '4. Si no te pagan en 4 días hábiles o hay diferencias, podés reclamar gratis en el servicio de conciliación laboral de tu provincia o en la Secretaría de Trabajo.',
     `Informe estimativo basado en los datos que ingresaste y en la ${NORMAS.id}. ${prom ? 'Los adicionales se toman por su promedio: si tu mejor mes fue más alto, el aguinaldo puede ser mayor. ' : ''}No incluye adicionales propios de tu convenio ni multas, y no reemplaza la revisión de un abogado laboralista o un contador.`
   );
-  return lines;
+  return {lines, estado:veredicto || 'pendiente', neto, margen,
+    rubros: [...items.map(([nombre,valor])=>[nombre, r2(valor)]), ['Descuentos', aportes]]};
 }
 
 // La vista previa muestra los conceptos del caso y reserva los importes para el PDF.

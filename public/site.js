@@ -181,3 +181,50 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
 })();
 // Enlace del correo «¿Ya te pagaron?»: vuelve a mostrar el resultado guardado sin cargar nada.
 document.getElementById('retomar')?.requestSubmit?.();
+
+// La selección cambia el mismo formulario para conservar las fechas ya ingresadas.
+document.querySelectorAll('[data-cobro]').forEach(a=>a.addEventListener('click',e=>{
+  const field=serviceForm?.elements.cobrado;
+  if(!field)return;
+  e.preventDefault();
+  field.value=a.dataset.cobro;
+  field.dispatchEvent(new Event('change',{bubbles:true}));
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  document.querySelector('#calcular').scrollIntoView();
+  serviceForm.elements.motivo.focus({preventScroll:true});
+}));
+const lfSignal=kind=>fetch('/eventos/inicio',{method:'POST',keepalive:true,body:new URLSearchParams({
+  slug:'liquidacion-final',kind,origen:document.querySelector('input[name=origen]')?.value||'ficha'
+})}).then(r=>r.ok).catch(()=>false);
+const sample=document.querySelector('[data-muestra]');
+if(sample && 'IntersectionObserver' in window){
+  const observer=new IntersectionObserver(entries=>{
+    if(entries.some(e=>e.isIntersecting)){observer.disconnect();lfSignal('lf_muestra');}
+  },{threshold:0.25});
+  observer.observe(sample);
+}
+const survey=document.querySelector('.lf-survey');
+if(survey){
+  survey.hidden=false;
+  const buttons=[...survey.querySelectorAll('button')];
+  buttons.forEach(button=>button.addEventListener('click',async()=>{
+    buttons.forEach(b=>b.disabled=true);
+    const ok=await lfSignal('lf_encuesta_'+button.dataset.motivo);
+    survey.querySelector('[role=status]').textContent=ok?'Gracias por ayudarnos a mejorar.':'No se pudo enviar. Volvé a intentar.';
+    buttons.forEach(b=>{b.hidden=ok;b.disabled=false;});
+  }));
+}
+const rentabilidad=document.querySelector('[data-lf-ads]');
+if(rentabilidad){
+ const [costo,otros]=rentabilidad.querySelectorAll('input');
+ const ventas=Number(rentabilidad.dataset.ventas),facturado=Number(rentabilidad.dataset.ingresos)/100;
+ const pesosAds=n=>n.toLocaleString('es-AR',{style:'currency',currency:'ARS'});
+ rentabilidad.addEventListener('input',()=>{
+   const gasto=costo.valueAsNumber,variable=otros.value===''?0:otros.valueAsNumber;
+   const valido=costo.validity.valid&&otros.validity.valid&&Number.isFinite(gasto);
+   rentabilidad.querySelector('output').textContent=valido?
+    'Costo por venta: '+(ventas?pesosAds(gasto/ventas):'—')+' · ROAS: '+(gasto?(facturado/gasto).toFixed(2)+'×':'—')+
+    ' · Saldo después de costos ingresados: '+pesosAds(facturado-gasto-variable)+
+    ' · Saldo por informe: '+(ventas?pesosAds((facturado-gasto-variable)/ventas):'—'):'Revisá los importes.';
+ });
+}

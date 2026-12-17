@@ -503,13 +503,25 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   // Si cobró dentro de lo estimado, no se muestra faltante.
   const vistaBien=await (await send(liquidacion,{...datos,cobrado:'si',pagado:'999.999.999',action:'preview'})).text();
   assert.doesNotMatch(vistaBien,/te faltarían cobrar/i);
-  assert.doesNotMatch(vistaCobrada,/100\.000,00/);
+  assert.match(vistaCobrada,/Cobraste<\/dt><dd>\$\s?100\.000,00/);
+  assert.match(vistaBien,/Cobraste más/);
+  assert.match(vistaSinCobrar,/data-muestra/);
+  assert.match(vistaSinCobrar,/data-motivo="precio"/);
 
   const compraLiquidacion=await send(liquidacion,{...datos,action:'order',consent:'local-v1',email:'liquidacion@example.test'});
   assert.equal(compraLiquidacion.status,303);
   assert.match(compraLiquidacion.headers.get('location'),/^https:\/\/sandbox\.mercadopago/);
+  await send('/eventos/inicio',{slug:'liquidacion-final',kind:'lf_encuesta_precio'});
+  await send('/eventos/inicio',{slug:'liquidacion-final',kind:'lf_encuesta_precio'});
+  assert.equal((await hook('810')).status,200);
+  assert.equal((await hook('810')).status,200);
   const events=new DatabaseSync(env.DB_PATH);
   try {
+    const compras=events.prepare("SELECT session,id FROM events WHERE kind='purchase' AND slug='liquidacion-final'").all();
+    assert.equal(compras.length,1);
+    assert.ok(compras[0].session);
+    assert.equal(compras[0].session,events.prepare("SELECT session FROM events WHERE id=?").get('submit:'+compras[0].id.slice(9)).session);
+    assert.equal(events.prepare("SELECT count(*) n FROM events WHERE kind='lf_encuesta_precio'").get().n,1);
     const etapas=events.prepare("SELECT kind FROM events WHERE slug='liquidacion-final' AND kind IN ('checkout_submit','begin_checkout') ORDER BY rowid").all();
     assert.deepEqual(etapas.map(row=>row.kind),['checkout_submit','begin_checkout']);
   } finally {

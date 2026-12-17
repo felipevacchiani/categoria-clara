@@ -176,3 +176,14 @@ details.sample{margin:1rem 0;border:1px solid var(--border);border-radius:.45rem
 .recibo button{background:var(--surface);color:var(--ink);border:1.5px solid var(--ink)}
 pre.snippet{white-space:pre-wrap;word-break:break-all;background:var(--surface);border:1px solid var(--border);border-radius:.4rem;padding:.7rem;font-size:.85rem}
 .total-amount.falta{color:var(--accent)}
+
+.lf-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px;margin:20px 0}
+.lf-options a,.lf-line{display:grid;gap:6px;padding:18px;border:1px solid #aacabe;border-radius:14px;color:#194c40;background:#f3fbf7;text-decoration:none;font-size:15px}
+.lf-options a:hover,.lf-options a:focus-visible{border-color:#176353;background:#e1f6ed}
+.lf-options strong,.lf-line strong{font-size:18px;line-height:1.35}
+.lf-survey,.lf-compare,.lf-line{margin-top:18px}
+.lf-survey button,.lf-compare button{margin:4px 3px 4px 0;white-space:normal}
+.lf-compare input,.lf-compare textarea{max-width:100%;width:100%;min-width:0}
+.lf-compare output{font-weight:600}
+.lf-survey [hidden],.lf-survey[hidden]{display:none}
+.total-card .total-rows dd{overflow-wrap:anywhere}

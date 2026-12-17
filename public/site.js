@@ -214,3 +214,17 @@ if(survey){
     buttons.forEach(b=>{b.hidden=ok;b.disabled=false;});
   }));
 }
+const rentabilidad=document.querySelector('[data-lf-ads]');
+if(rentabilidad){
+ const [costo,otros]=rentabilidad.querySelectorAll('input');
+ const ventas=Number(rentabilidad.dataset.ventas),facturado=Number(rentabilidad.dataset.ingresos)/100;
+ const pesosAds=n=>n.toLocaleString('es-AR',{style:'currency',currency:'ARS'});
+ rentabilidad.addEventListener('input',()=>{
+   const gasto=costo.valueAsNumber,variable=otros.value===''?0:otros.valueAsNumber;
+   const valido=costo.validity.valid&&otros.validity.valid&&Number.isFinite(gasto);
+   rentabilidad.querySelector('output').textContent=valido?
+    'Costo por venta: '+(ventas?pesosAds(gasto/ventas):'—')+' · ROAS: '+(gasto?(facturado/gasto).toFixed(2)+'×':'—')+
+    ' · Saldo después de costos ingresados: '+pesosAds(facturado-gasto-variable)+
+    ' · Saldo por informe: '+(ventas?pesosAds((facturado-gasto-variable)/ventas):'—'):'Revisá los importes.';
+ });
+}

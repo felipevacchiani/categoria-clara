@@ -513,8 +513,19 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(compraLiquidacion.headers.get('location'),/^https:\/\/sandbox\.mercadopago/);
   await send('/eventos/inicio',{slug:'liquidacion-final',kind:'lf_encuesta_precio'});
   await send('/eventos/inicio',{slug:'liquidacion-final',kind:'lf_encuesta_precio'});
+  const startLog=output.length;
+  await send('/mis-reclamos',{email:'liquidacion@example.test'});
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const privateLF=output.slice(startLog).match(/\/p\/[a-f0-9]{64}/)?.[0];
+  assert.ok(privateLF);
+  assert.doesNotMatch(await (await get(privateLF)).text(),/lf-compare/);
   assert.equal((await hook('810')).status,200);
   assert.equal((await hook('810')).status,200);
+  assert.match(await (await get(privateLF)).text(),/lf-compare/);
+  assert.equal((await get('/comparar.js')).status,200);
+  const tablero=await (await get('/admin?periodo=7',admin)).text();
+  assert.match(tablero,/data-lf-ads/);
+  assert.match(tablero,/Me pareció caro/);
   const events=new DatabaseSync(env.DB_PATH);
   try {
     const compras=events.prepare("SELECT session,id FROM events WHERE kind='purchase' AND slug='liquidacion-final'").all();

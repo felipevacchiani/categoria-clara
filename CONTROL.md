@@ -1,0 +1,8 @@
+## Liquidación final
+
+- Node 24, npm test. Sin migraciones ni cambios de fórmulas. Para revertir, restaurar el commit anterior y reiniciar. Los rubros se guardan dentro del resultado cifrado existente.
+- La muestra por sesión diaria usa la primera pareja hexadecimal de la huella ya existente. En pendientes, A muestra conceptos y B un importe redondeado. No se envía a Ads el resultado laboral. La tabla descarta sesiones con resultados distintos. El indicador principal es ventas disponibles / sesiones. No decidir por clics ni con una sola compra.
+- El comparador se habilita solo en enlaces privados de nuevos informes disponibles. Copiar renglones de concepto e importe. No incluir identificadores. Revisar las sugerencias, especialmente para adicionales. CSV se guarda solo si lo descarga el usuario.
+- Lectura experimental local: Python 3, Poppler y Tesseract con idioma español recomendado. Ejecutar python3 tools/recibo.py archivo.pdf o usar una imagen PNG o JPG. Solo primera página, documentos propios de confianza. No hay servicio de carga. Revisar cada sugerencia antes de pegarla. No asumir coincidencias con columnas múltiples.
+- tools/campanas.csv es una matriz de planificación, no un archivo de importación automática. Cada presupuesto se cuenta una vez por campaña, en pesos diarios. Evitar duplicar el gasto de la campaña actual. Comparar Compra de informe por fecha de conversión y conciliar por pedido. Excluir búsquedas solo tras verificar costos y ventas.
+- Estudios: las consultas abren el correo del visitante sin enviarlo. Precios piloto sin cobro automático. Para validar la demanda registrar consultas y pedidos confirmados por paquete. No prometer revisiones individuales antes de definir responsable, alcance, plazo y devoluciones.

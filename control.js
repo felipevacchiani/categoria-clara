@@ -54,7 +54,13 @@ export function panelControl(all,since,table,esc,mode){
  LEFT JOIN orders o ON substr(e.id,8)=o.id AND e.kind='checkout_submit' GROUP BY tipo`,since,mode);
  const names={lf_pendiente_A:'Sin cobrar · conceptos',lf_pendiente_B:'Sin cobrar · aproximado',lf_ok_A:'Dentro del margen',lf_en_contra_A:'Cobró más',lf_a_favor_A:'Cobró menos'};
  const survey=all("SELECT kind,count(distinct session) n FROM events WHERE internal=0 AND created>=? AND slug='liquidacion-final' AND kind GLOB 'lf_encuesta_*' GROUP BY kind ORDER BY n DESC",since);
+ const [ads]=all("SELECT count(*) ventas,coalesce(sum(cents),0) ingresos FROM orders WHERE created>=? AND state='ready' AND approved_payment IS NOT NULL AND mode=? AND internal=0 AND test=0 AND slug='liquidacion-final' AND channel='google_ads'",since,mode);
  return `<h2>Liquidación final · resultado y compra</h2><p>Sesiones diarias con un único tipo de resultado desde la actualización. Ventas por pedido aprobado y disponible. El grupo aproximado se asigna por sesión. Una misma persona puede volver otro día.</p>
  ${table(['Resultado','Sesiones','Vieron ejemplo','Clics','Inicios de pago','Ventas'],rows.map(r=>[names[r.tipo],r.vistas,r.ejemplo,r.clics,r.pagos,r.ventas]))}
+ <details class="panel" data-lf-ads data-ventas="${ads.ventas}" data-ingresos="${ads.ingresos}"><summary>Google Ads · costo por venta y margen</summary>
+ <p>${ads.ventas} informes disponibles atribuidos a Ads · ${moneda(ads.ingresos/100)}. Usá el gasto de Liquidación Final del mismo período según fecha de pedido. Los importes ingresados no se guardan.</p>
+ <label>Gasto publicitario en pesos<input type="number" min="0" step="0.01" required></label>
+ <label>Otros costos totales del período en pesos<input type="number" min="0" step="0.01" placeholder="0"></label>
+ <output aria-live="polite"></output></details>
  <h3>Motivos para no comprar</h3>${survey.length?table(['Motivo','Sesiones'],survey.map(r=>[esc(motivos[r.kind.slice(12)]||'Otro'),r.n])):'<p>Sin respuestas en el período.</p>'}`;
 }

@@ -16,7 +16,10 @@ search?.addEventListener('input', () => {
 });
 // Clic en el botón de compra de la vista previa (antes de cargar el correo).
 document.querySelectorAll('[data-cta]').forEach(link => link.addEventListener('click', () => {
-  navigator.sendBeacon('/eventos/inicio', new URLSearchParams({slug: link.dataset.cta, kind: 'cta', origen: document.querySelector('input[name=origen]')?.value || 'ficha'}));
+  const body=new URLSearchParams({slug:link.dataset.cta,kind:'cta',origen:document.querySelector('input[name=origen]')?.value||'ficha'});
+  let queued=false;
+  try { queued=navigator.sendBeacon?.('/eventos/inicio',body); } catch {}
+  if(!queued) fetch('/eventos/inicio',{method:'POST',body,keepalive:true}).catch(()=>{});
   setTimeout(() => document.querySelector('#comprar input[name=email]')?.focus({preventScroll: true}), 350);
 }, {once: true}));
 const serviceForm = document.querySelector('form[action^="/servicios/"]');
@@ -205,8 +208,54 @@ if(sample && 'IntersectionObserver' in window){
 }
 const survey=document.querySelector('.lf-survey');
 if(survey){
-  survey.hidden=false;
-  const buttons=[...survey.querySelectorAll('button')];
+  const feedback=survey.closest('details');
+  const dock=document.querySelector('.lf-dock');
+  const checkout=document.querySelector('#comprar');
+  const inline=[...document.querySelectorAll('a.cta-first,.offer a[data-cta]')];
+  feedback.hidden=false;
+  let offered=false, high=scrollY;
+  const closeSurvey=()=>{
+    feedback.open=false;
+    feedback.classList.remove('suggested');
+  };
+  const suggest=()=>{
+    if(offered || feedback.open || checkout.getBoundingClientRect().top<=innerHeight ||
+       document.activeElement?.matches('input,textarea,select')) return;
+    offered=true;
+    feedback.classList.add('suggested');
+    feedback.open=true;
+  };
+  const banner=document.querySelector('.cookie-bar');
+  const update=()=>{
+    const edge=banner?.isConnected ? banner.getBoundingClientRect().top : innerHeight;
+    dock.style.bottom=Math.max(0,innerHeight-edge)+'px';
+    const paying=checkout.getBoundingClientRect().top<=innerHeight;
+    dock.hidden=paying || inline.some(el=>{
+      const r=el.getBoundingClientRect();
+      return r.top>=0 && r.bottom<=edge;
+    });
+    if(paying && feedback.classList.contains('suggested')) closeSurvey();
+    high=Math.max(high,scrollY);
+    if(high>innerHeight && high-scrollY>160 && scrollY<innerHeight/2) suggest();
+  };
+  feedback.addEventListener('toggle',()=>{
+    if(feedback.open) offered=true;
+    else feedback.classList.remove('suggested');
+  });
+  document.addEventListener('mouseleave',e=>{if(e.clientY<=0 && !e.relatedTarget) suggest();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape' && feedback.open) closeSurvey();});
+  survey.querySelector('[data-dismiss]').addEventListener('click',closeSurvey);
+  document.querySelectorAll('[data-cta]').forEach(link=>link.addEventListener('click',()=>{
+    offered=true;
+    closeSurvey();
+  }));
+  window.addEventListener('scroll',update,{passive:true});
+  window.addEventListener('resize',update);
+  window.addEventListener('pageshow',update);
+  if(banner && 'ResizeObserver' in window) new ResizeObserver(update).observe(banner);
+  if('ResizeObserver' in window) new ResizeObserver(update).observe(document.querySelector('main'));
+  update();
+  const buttons=[...survey.querySelectorAll('[data-motivo]')];
   buttons.forEach(button=>button.addEventListener('click',async()=>{
     buttons.forEach(b=>b.disabled=true);
     const ok=await lfSignal('lf_encuesta_'+button.dataset.motivo);

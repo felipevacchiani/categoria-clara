@@ -187,3 +187,24 @@ pre.snippet{white-space:pre-wrap;word-break:break-all;background:var(--surface);
 .lf-compare output{font-weight:600}
 .lf-survey [hidden],.lf-survey[hidden]{display:none}
 .total-card .total-rows dd{overflow-wrap:anywhere}
+
+/* Liquidación final */
+.lf-benefits{padding-left:1.2em;margin:.7rem 0}
+.lf-feedback{max-width:40rem;margin:1rem 0}
+.lf-feedback summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.lf-feedback [data-dismiss]{float:right}
+.lf-dock,.lf-feedback[hidden]{display:none}
+.lf-feedback.suggested .lf-survey{position:fixed;z-index:30;bottom:1rem;right:1rem;width:min(26rem,calc(100% - 2rem));max-height:70dvh;overflow:auto;background:white;color:var(--ink);box-shadow:0 5px 32px #0003}
+@media screen and (max-width:700px){
+  .lf-title{font-size:1.65rem;margin:.65rem 0}
+  .lf-title + .headline{font-size:1.06rem;margin:.5rem 0}
+  .lf-title ~ .total-card{padding:1rem}
+  .lf-dock:not([hidden]){display:block;position:fixed;z-index:20;bottom:0;left:0;right:0;background:white;padding:10px 14px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -3px 16px #0002}
+  .lf-dock .cta-top{display:block;margin:auto}
+  .lf-feedback.suggested .lf-survey{bottom:calc(5.5rem + env(safe-area-inset-bottom));max-height:55dvh}
+  main:has(.lf-dock) :is(a,button,summary){scroll-margin-bottom:6rem}
+}
+
+.total-card .cta-first{margin:.8rem 0 .3rem}
+.total-card .cta-sub{color:#f3eee5;margin:0}
+body:has(.cookie-bar) .lf-feedback.suggested .lf-survey{bottom:auto;top:.75rem;max-height:48dvh}

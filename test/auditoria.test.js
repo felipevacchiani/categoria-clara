@@ -82,10 +82,11 @@ test('Liquidación: adicionales variables y comparación con lo cobrado', () => 
   const menos = lines({ cobrado: 'si', pagado: neto - 2000000 });
   assert.match(menos[0], /el monto informado está \$\s2\.000\.000,00 por debajo del estimado/);
   assert.match(menos.join('\n'), /art\. 260 LCT/);
-  assert.match(liquidacionTeaser(menos).headline, /^Según tu estimación, te faltarían cobrar unos \$\s2\.000\.000\. Revisá estos conceptos en tu recibo\.$/);
-  assert.match(liquidacionTeaser(menos).total.falta, /^\$\s2\.000\.000$/);
-  assert.equal(liquidacionTeaser(lines({ cobrado: 'no' })).total.falta, '');
-  assert.equal(liquidacionTeaser(lines({ cobrado: 'si', pagado: neto + 2000000 })).total.falta, '');
+  assert.match(liquidacionTeaser(menos).headline,/por debajo de nuestra estimación/);
+  assert.doesNotMatch(liquidacionTeaser(menos).headline,/\$/);
+  assert.equal(liquidacionTeaser(menos).total.falta,true);
+  for(const caso of [{cobrado:'no'},{cobrado:'si',pagado:neto+2000000}])
+    assert.equal(liquidacionTeaser(lines(caso)).total.falta,false);
   assert.equal(liquidacionTeaser(menos).total.hidden, true);
   assert.equal(liquidacionTeaser(menos).total.extra, undefined);
   assert.doesNotMatch(JSON.stringify(liquidacionTeaser(menos).facts), /\$/);

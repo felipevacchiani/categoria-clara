@@ -1,21 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {detalleLiquidacion} from '../laboral.js';
-import {control,variante,senal,comparador} from '../control.js';
+import {control,senal,comparador} from '../control.js';
 import {pesos,sugerencias} from '../public/comparar.js';
 const caso={motivo:'renuncia', ingreso:'2023-01-01', egreso:'2026-11-01', sueldo:1500000, variable:'no', tomadas:0,cobrado:'no',promVariable:0,promOcasional:0,mejorVariable:0};
-test('Cuatro tipos de resultado, margen y dos variantes sin cobrar',()=>{
+test('Cuatro tipos de resultado, sin importes en el resultado gratuito',()=>{
  const d=detalleLiquidacion(caso);
  assert.equal(d.estado,'pendiente');
  assert.ok(d.neto>0);
- assert.equal(variante('00','pendiente'),'B');
- assert.equal(variante('fe','pendiente'),'A');
- assert.match(control(d,'B',{},caso,String),/aproximadamente/);
- assert.doesNotMatch(control(d,'A',{},caso,String),/total-amount/);
+ assert.doesNotMatch(control('pendiente',{},String),/\$|total-amount/);
  for(const [delta,expected] of [[-200000,'a_favor'],[0,'ok'],[200000,'en_contra']]){
    const result=detalleLiquidacion({...caso,cobrado:'si',pagado:d.neto+delta});
    assert.equal(result.estado,expected);
-   assert.equal(variante('00',result.estado),'A');
+   assert.doesNotMatch(control(expected,{headline:'Posible diferencia'},String),/\$|total-amount/);
  }
  assert.match(comparador(d.rubros,String),/Descuentos/);
  assert.equal(comparador(null,String),'');

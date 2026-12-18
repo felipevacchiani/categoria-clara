@@ -1,5 +1,5 @@
 import {TABLE as MONO_TABLE,RECATEGORIZACION} from './monotributo.js';
-import {control, portada, encuesta, panelControl, comparador, planes, senal, variante} from './control.js';
+import {control, portada, encuesta, panelControl, comparador, planes, senal} from './control.js';
 import {NORMAS,detalleLiquidacion} from './laboral.js';
 import * as arca from './arca.js';
 import {createServer} from 'node:http';
@@ -1005,21 +1005,23 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       if(total){
         const t=preview.total;
         const detalle=detalleLiquidacion(result.input);
-        const version=variante(sessionNow(),detalle.estado);
-        if(!botNow()) event('lf_'+detalle.estado+'_'+version,s.slug,undefined,origen);
+        if(!botNow()) event('lf_'+detalle.estado+'_C',s.slug,undefined,origen);
         if(t.falta) event('preview_falta',s.slug,undefined,origen);
         const datos=[...preview.datos,['Sueldo bruto',`$ ${String(values.sueldo||'').replace(/[^\d.,]/g,'')}`]];
-        return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1>${control(detalle,version,preview,result.input,esc)}
-        <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
-        <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+        return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1 class="lf-title">${detalle.estado==='a_favor'?'Detectamos una posible diferencia':'Tu resultado'}</h1>${control(detalle.estado,preview,esc)}
         <a class="button cta-top cta-first" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a><p class="muted small cta-sub">Informe en PDF al instante · Pago único con Mercado Pago</p>
+          <p class="total-note">Estimación orientativa según tus datos. Una diferencia por sí sola no confirma una deuda.</p>
+        <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
+        <div class="lf-dock" hidden><a class="button cta-top" href="#comprar" data-cta="${esc(s.slug)}">Ver informe · ${ars(cents)}</a></div>
+        ${encuesta}
+        <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>Compará cada importe estimado con el recibo. El PDF explica las fórmulas y la base legal. Después de pagar también podés pegar los conceptos del recibo y revisar las diferencias en pantalla.</p>
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <section class="sample" data-muestra><h3>Una página de ejemplo · datos ficticios</h3>${muestraLiquidacion()}</section>
         <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${cta}${trust}</section>
         <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
         ${values.cobrado==='no'?`<section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>`: ''}
-        ${encuesta}${alcanceLiquidacion(sourceName,sourceUrl)}`);
+        ${alcanceLiquidacion(sourceName,sourceUrl)}`);
       }
       return show(info.title,`<a href="${path}">Editar los datos</a><h1>${!isReclamo(s)?'Tu resultado':'Tu reclamo está listo'}</h1>${preview.headline?`<p class="lead headline">${esc(preview.headline)}</p>`:''}<div class="cta-wrap">${cta}${trust}</div><div class="svc-grid"><section class="panel"><h2>Vista previa</h2><dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
         <h3>${!isReclamo(s)?'El informe completo incluye':'El PDF completo incluye'}</h3>${checks(preview.includes)}

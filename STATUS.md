@@ -1,7 +1,7 @@
 # STATUS · Categoría Clara
 
 Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra (el historial está en git).
-Última actualización: 2026-12-17
+Última actualización: 2026-12-18
 
 ## En producción
 
@@ -11,11 +11,11 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 
 ## En curso
 
-- [completar]
+- Rama codex/lf-compra-movil. Vista sin importes, compra visible, encuesta opcional y medición separada (C). Pendiente de publicación.
 
 ## Próximo
 
-- [completar]
+- Comparar ventas por sesión y clics de la nueva pantalla con las filas anteriores.
 
 ## Decisiones vigentes
 

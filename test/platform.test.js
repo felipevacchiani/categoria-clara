@@ -145,9 +145,8 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   // La vista previa enumera conceptos. Los importes quedan en el informe.
   assert.equal(teaser.layout,'total');
   assert.equal(teaser.total.hidden,true);
-  assert.match(teaser.total.neto,/^\$\s[\d.]+,\d{2}$/);
-  assert.match(teaser.total.bruto,/^\$\s[\d.]+,\d{2}$/);
-  assert.equal(teaser.cta,'Comprar mi informe por {precio}');
+  assert.deepEqual(teaser.total,{hidden:true,falta:false});
+  assert.equal(teaser.cta,'Desbloquear mi informe por {precio}');
   assert.match(teaser.facts[0][1],/Vacaciones no gozadas/);
   assert.match(teaser.facts[1][1],/^Vacaciones no gozadas, Aguinaldo sobre vacaciones no gozadas, Aguinaldo sobre preaviso, Integración del mes de despido y Aguinaldo sobre integración\./);
   assert.doesNotMatch(JSON.stringify(teaser.facts),/\$/); // el importe de cada concepto queda en el informe
@@ -496,14 +495,19 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.equal(cobrada.status,200);
   const vistaCobrada=await cobrada.text();
   assert.doesNotMatch(vistaCobrada,/¿Todavía no cobraste\?/);
-  assert.match(vistaCobrada,/Según tu estimación, te faltarían cobrar unos \$\s?[\d.]+000\. Revisá estos conceptos en tu recibo\./);
-  assert.match(vistaCobrada,/<p class="total-amount falta">\$\s?[\d.]+000<\/p>/);
-  assert.match(vistaCobrada,/Ver qué te falta cobrar por /);
+  assert.match(vistaCobrada,/Detectamos una posible diferencia/);
+  for(const html of [vistaCobrada,vistaSinCobrar]){
+    assert.match(html,/class="lf-dock" hidden><a [^>]+href="#comprar" data-cta="liquidacion-final"/);
+    assert.match(html,/Desbloquear mi informe por /);
+    assert.ok(html.indexOf('cta-first')<html.indexOf('data-muestra'));
+    assert.doesNotMatch(html,/total-amount|Margen de comparación|te faltarían cobrar/);
+  }
+  await send('/eventos/inicio',{slug:'liquidacion-final',kind:'cta'});
   assert.doesNotMatch(vistaSinCobrar,/te faltarían cobrar|total-amount falta/i);
   // Si cobró dentro de lo estimado, no se muestra faltante.
   const vistaBien=await (await send(liquidacion,{...datos,cobrado:'si',pagado:'999.999.999',action:'preview'})).text();
   assert.doesNotMatch(vistaBien,/te faltarían cobrar/i);
-  assert.match(vistaCobrada,/Cobraste<\/dt><dd>\$\s?100\.000,00/);
+
   assert.match(vistaBien,/Cobraste más/);
   assert.match(vistaSinCobrar,/data-muestra/);
   assert.match(vistaSinCobrar,/data-motivo="precio"/);
@@ -528,6 +532,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(tablero,/Me pareció caro/);
   const events=new DatabaseSync(env.DB_PATH);
   try {
+    assert.ok(events.prepare("SELECT COUNT(*) n FROM events WHERE kind='cta_click' AND slug='liquidacion-final' AND internal=0").get().n>0);
+    assert.ok(events.prepare("SELECT COUNT(*) n FROM events WHERE kind='lf_pendiente_C'").get().n>0);
     const compras=events.prepare("SELECT session,id FROM events WHERE kind='purchase' AND slug='liquidacion-final'").all();
     assert.equal(compras.length,1);
     assert.ok(compras[0].session);

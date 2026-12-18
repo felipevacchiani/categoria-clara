@@ -213,26 +213,20 @@ export function detalleLiquidacion(x) {
 // La vista previa muestra los conceptos del caso y reserva los importes para el PDF.
 const CONCEPTOS_A_REVISAR = [/^Vacaciones no gozadas/, /^SAC sobre vacaciones/, /^Integración del mes/, /^SAC sobre preaviso/, /^SAC sobre integración/];
 const nombreConcepto = l => l.slice(2, l.indexOf(':')).replace(/^SAC /, 'Aguinaldo ').replace(/ \(art\. \d+\)$/, '');
-const importe = (lines, re) => (lines.find(l => re.test(l))?.match(/\$\s?[\d.]+,\d{2}/) || [])[0]?.replace(/\s/, '\u00a0') || '';
-
 export function liquidacionTeaser(lines) {
   const conceptos = lines.slice(0, lines.findIndex(l => l.startsWith('- Total bruto'))).filter(l => l.startsWith('- ') && /: \$/.test(l));
   const aRevisar = conceptos.filter(l => CONCEPTOS_A_REVISAR.some(r => r.test(l.slice(2)))).map(nombreConcepto);
   const lista = aRevisar.length > 1 ? `${aRevisar.slice(0, -1).join(', ')} y ${aRevisar.at(-1)}` : aRevisar[0];
-  const neto = importe(lines, /^- Total a cobrar estimado/), bruto = importe(lines, /^- Total bruto/), desc = importe(lines, /^- Descuentos de ley/);
-  // Si informó lo que cobró y quedó por debajo, mostramos cuánto le faltaría cobrar (redondeado a miles): es el motivo para comprar.
-  const difTxt = lines[0].match(/^Resultado: el monto informado está \$\s?([\d.]+),\d{2} por debajo/);
-  const difNum = difTxt ? Number(difTxt[1].replace(/\./g, '')) : 0;
-  const falta = difNum > 0 ? money(Math.max(1000, Math.round(difNum / 1000) * 1000)).replace(/,00$/, '') : '';
+  const falta = /^Resultado: el monto informado está .* por debajo/.test(lines[0]);
   const caso = (lines[1].match(/^Caso: (.*?)\. Ingreso (\S+), egreso (\S+)\. Antigüedad: (.*)\.$/) || []);
   return {
     layout: 'total',
     headline: falta
-      ? `Según tu estimación, te faltarían cobrar unos ${falta}. Revisá estos conceptos en tu recibo.`
+      ? 'El monto que informaste está por debajo de nuestra estimación.'
       : 'Estos son los conceptos para revisar en tu liquidación final.',
-    total: { label: 'Total estimado en mano', neto, bruto, desc, hidden: true, falta },
+    total: { hidden: true, falta },
     datos: caso.length ? [['Motivo', caso[1].charAt(0).toUpperCase() + caso[1].slice(1)], ['Ingreso y egreso', `${caso[2]} al ${caso[3]}`], ['Antigüedad', caso[4]]] : [],
-    cta: falta ? 'Ver qué te falta cobrar por {precio}' : 'Comprar mi informe por {precio}',
+    cta: 'Desbloquear mi informe por {precio}',
     facts: [
       ['Conceptos que te corresponden', conceptos.map(nombreConcepto).join(', ')],
       ...(aRevisar.length ? [['Qué buscar en el recibo', `${lista}. Compará cómo figuran en tu recibo.`]] : []),

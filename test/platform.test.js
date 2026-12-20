@@ -538,4 +538,41 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   } finally {
     events.close();
   }
+  // Pago en un clic: Liquidación final sin correo ni casilla; el correo sale del pagador de Mercado Pago.
+  const vistaRapida=await (await send(liquidacion,{...datos,action:'preview'})).text();
+  assert.match(vistaRapida,/class="quick-pay[^"]*" data-cta="liquidacion-final">Pagar \$\s?20,52 con Mercado Pago<\/button>/);
+  assert.match(vistaRapida,/Al pagar aceptás los <a href="\/terminos">términos<\/a>/);
+  assert.doesNotMatch(vistaRapida,/name="consent" value="local-v1" required/);
+  assert.doesNotMatch(vistaRapida.slice(0,vistaRapida.indexOf('panel recibo')),/name="email"/);
+  const backOf=from=>output.slice(from).match(/fixture-back https?:\/\/[^/]+(\/p\/[a-f0-9]{64})/)?.[1];
+  let mark=output.length;
+  const rapida=await send(liquidacion,{...datos,action:'order',consent:'local-v1'});
+  assert.equal(rapida.status,303);
+  assert.match(rapida.headers.get('location'),/^https:\/\/sandbox\.mercadopago/);
+  await new Promise(resolve=>setTimeout(resolve,50));
+  const rapidaPath=backOf(mark);
+  assert.ok(rapidaPath);
+  assert.equal((await hook('820')).status,200);
+  const rapidaLista=await (await get(rapidaPath)).text();
+  assert.match(rapidaLista,/Pago acreditado/);
+  assert.doesNotMatch(rapidaLista,/¿Te lo mandamos por correo\?/);
+  mark=output.length;
+  await send('/mis-reclamos',{email:'pagador@example.test'});
+  await new Promise(resolve=>setTimeout(resolve,100));
+  assert.match(output.slice(mark),new RegExp(rapidaPath));
+  // Sin correo del pagador: el cliente lo carga en la página del pedido (opcional).
+  mark=output.length;
+  assert.equal((await send(liquidacion,{...datos,action:'order',consent:'local-v1'})).status,303);
+  await new Promise(resolve=>setTimeout(resolve,50));
+  const sinMailPath=backOf(mark);
+  assert.equal((await hook('830')).status,200);
+  assert.match(await (await get(sinMailPath)).text(),/¿Te lo mandamos por correo\?/);
+  assert.equal((await send(sinMailPath+'/correo',{email:'no-es-correo'})).status,422);
+  assert.equal((await send(sinMailPath+'/correo',{email:'tardio@example.test'})).status,303);
+  assert.doesNotMatch(await (await get(sinMailPath)).text(),/¿Te lo mandamos por correo\?/);
+  assert.equal((await send(sinMailPath+'/correo',{email:'otro@example.test'})).status,409);
+  // El usuario provisorio no queda en la base.
+  const base=new DatabaseSync(env.DB_PATH);
+  try {assert.equal(base.prepare("SELECT count(*) n FROM users WHERE email LIKE '%@sin-correo.invalid'").get().n,0);}
+  finally {base.close();}
 });

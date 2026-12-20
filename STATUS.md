@@ -1,21 +1,22 @@
 # STATUS · Categoría Clara
 
 Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra (el historial está en git).
-Última actualización: 2026-12-17
+Última actualización: 2026-12-20
 
 ## En producción
 
 - Visibles: MonotributoCheck, Liquidación final, Aguinaldo, Ganancias Claro, Mi facturación.
-- Último cambio: liquidación final con comparador de recibos, atribución y medición del embudo (#6).
+- Último cambio: pago en un clic en Liquidación final (sin correo ni casilla; el correo sale del pagador de Mercado Pago o se carga opcional en /p/…).
 - Campañas de Google Ads y Meta Ads activas desde el 24/11/2026.
 
 ## En curso
 
-- [completar]
+- Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).
+- Google Ads Liquidación bajado a $1.000/día el 20/12 (regla del 19/12).
 
 ## Próximo
 
-- [completar]
+- Sin cobrar (96% del tráfico) no compra con ni sin número: definir producto o segmentación para ese grupo.
 
 ## Decisiones vigentes
 

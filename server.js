@@ -273,6 +273,7 @@ function acceptPayment(payment, order) {
       const report=pdf(title,lines);
       sql('INSERT INTO reports VALUES (?,?,?)',order.id,seal(report),time());
       sql("UPDATE orders SET state='ready', approved_payment=? WHERE id=?",paymentId,order.id);
+      claimOrder(current,payment.payer?.email);
       sql('INSERT INTO deliveries(order_id) VALUES (?)',order.id);
       if(arcaReady()&&live&&!current.internal&&!current.test) sql('INSERT OR IGNORE INTO arca_invoices(order_id,created) VALUES (?,?)',order.id,time());
       const original=one("SELECT session FROM events WHERE id IN (?,?) AND session IS NOT NULL ORDER BY CASE kind WHEN 'checkout_submit' THEN 0 ELSE 1 END LIMIT 1",'submit:'+order.id,'checkout:'+order.id)?.session??null;
@@ -353,6 +354,7 @@ async function deliver() {
   try {
     const job=one(`SELECT d.*,u.email,o.access_sealed FROM deliveries d JOIN orders o ON o.id=d.order_id JOIN users u ON u.id=o.user_id WHERE d.state='pending' AND d.next<=? AND o.state='ready' AND o.mode='live' ORDER BY d.next LIMIT 1`,Date.now());
     if(!job) return;
+    if(isGuest(job.email)){sql("UPDATE deliveries SET state='sin_correo' WHERE order_id=?",job.order_id);return;}
     try {
       const response=await sendMail(job.email,'Tu informe de Categoría Clara está listo',
         'Tu informe está listo. Descargalo desde este enlace privado (no lo compartas): '+origin+'/p/'+unseal(job.access_sealed).toString()+'\n\nCon tu compra también tenés acceso a Mi facturación, el portal para gestionar tu Monotributo durante el año. Activalo creando tu contraseña con este mismo correo: '+origin+'/mi-facturacion?email='+encodeURIComponent(job.email)+'#crear','report-'+job.order_id);
@@ -622,6 +624,20 @@ async function startCheckout(order,secret) {
     }
     fail(502,'Mercado Pago no confirmó el inicio del pago. Contactá a soporte con la referencia de tu pedido.');
   }
+}
+const GUEST_DOMAIN='@sin-correo.invalid';
+const guestEmail=id=>'pedido-'+id+GUEST_DOMAIN;
+const isGuest=email=>String(email||'').endsWith(GUEST_DOMAIN);
+// Pedido sin correo: pasa al correo indicado (el del pagador de Mercado Pago o el que carga el cliente) y se borra el usuario provisorio.
+function claimOrder(order,email){
+  email=String(email||'').trim().toLowerCase();
+  const owner=one('SELECT * FROM users WHERE id=?',order.user_id);
+  if(!owner||!isGuest(owner.email)||!validEmail(email)||isGuest(email)||email===adminEmail) return false;
+  const account=customer(email);
+  sql('UPDATE orders SET user_id=? WHERE id=?',account.id,order.id);
+  if(!one('SELECT 1 FROM orders WHERE user_id=?',owner.id)){sql('DELETE FROM policy_reads WHERE user_id=?',owner.id);sql('DELETE FROM users WHERE id=?',owner.id);}
+  if(isInternalEmail(email)) sql('UPDATE orders SET internal=1 WHERE id=?',order.id);
+  return true;
 }
 const validEmail=email=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)&&email.length<=254;
 function customer(email) {
@@ -961,16 +977,19 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       if(values.action!=='order'&&values.action!=='recibo') event('preview',s.slug,undefined,origen);
       if(values.action==='order'){
         if(!cents||values.consent!==policy) fail(409,'La compra no está habilitada o falta aceptar las condiciones.');
-        const email=String(values.email||'').trim().toLowerCase();
-        if(!validEmail(email)) fail(422,'Revisá el correo.');
-        if(s.slug!=='liquidacion-final'&&email!==String(values.email2||'').trim().toLowerCase()) fail(422,'Los dos correos no coinciden.');
+        const typed=String(values.email||'').trim().toLowerCase();
+        // Pago en un clic (Liquidación final): sin correo; se toma el del pagador de Mercado Pago al acreditar.
+        const guest=s.slug==='liquidacion-final'&&!typed;
+        const id=randomUUID();
+        const email=guest?guestEmail(id):typed;
+        if(!guest&&!validEmail(email)) fail(422,'Revisá el correo.');
+        if(!guest&&s.slug!=='liquidacion-final'&&email!==String(values.email2||'').trim().toLowerCase()) fail(422,'Los dos correos no coinciden.');
         if(email===adminEmail) fail(409,'Usá otro correo para comprar.');
         const code=String(values.cupon||'').trim();
         const coupon=code?couponFor(code,s.slug):null;
         if(code&&!coupon) fail(422,'El cupón no es válido, venció o no aplica a este servicio.');
         const finalCents=coupon?discounted(cents,coupon):cents;
         const account=customer(email);
-        const id=randomUUID();
         const secret=randomBytes(32).toString('hex');
         const document={title:'Categoría Clara · '+s.name,lines:resultLines(s,result.lines,id)};
         if(s.slug==='liquidacion-final') document.rubros=detalleLiquidacion(result.input).rubros;
@@ -999,7 +1018,11 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       const hidden=s.fields.map(f=>`<input type="hidden" name="${f.key}" value="${esc(values[f.key])}">`).join('')+`<input type="hidden" name="origen" value="${esc(origen)}">`;
       const total=preview.layout==='total';
       const ctaText=(preview.cta||'Ver mi informe completo').includes('{precio}')?preview.cta.replace('{precio}',ars(cents)):`${preview.cta||'Ver mi informe completo'} – ${ars(cents)}`;
-      const buy=post(path,hidden+`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label>${total?'':'<label>Repetí tu correo<input name="email2" type="email" autocomplete="email" maxlength="254" required></label>'}${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<details><summary>Tengo un código de descuento</summary><label>Código de descuento<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label></details>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<label class="consent"><input type="checkbox" name="consent" value="${esc(policy)}" required> Acepto los <a href="/terminos">términos</a> y leí el <a href="/privacidad">aviso de privacidad</a>.</label><button name="action" value="order">${total?`Ir a Mercado Pago · ${ars(cents)}`:esc(ctaText)}</button>`).replace('<form ',`<form data-price="${cents/100}" `);
+      // Liquidación final: pago en un clic. Sin correo ni casilla: el botón lleva directo a Mercado Pago.
+      const accept=`<input type="hidden" name="consent" value="${esc(policy)}">`;
+      const legal=`<p class="muted small cta-sub">Al pagar aceptás los <a href="/terminos">términos</a> y el <a href="/privacidad">aviso de privacidad</a>. Recibís el PDF al instante, sin crear cuenta.</p>`;
+      const quick=(cls='')=>post(path,hidden+accept+`<button name="action" value="order" class="quick-pay ${cls}" data-cta="${esc(s.slug)}">${esc(preview.total?.falta?ctaText:`Pagar ${ars(cents)} con Mercado Pago`)}</button>`).replace('<form ',`<form class="quick" data-price="${cents/100}" `)+legal;
+      const buy=preview.layout==='total'?post(path,hidden+accept+`${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<details><summary>Tengo un código de descuento</summary><label>Código de descuento<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label></details>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<button name="action" value="order">Pagar ${ars(cents)} con Mercado Pago</button>`).replace('<form ',`<form data-price="${cents/100}" `)+legal:post(path,hidden+`<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label>${total?'':'<label>Repetí tu correo<input name="email2" type="email" autocomplete="email" maxlength="254" required></label>'}${one('SELECT 1 FROM coupons WHERE active=1 LIMIT 1')?'<details><summary>Tengo un código de descuento</summary><label>Código de descuento<input name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters"></label></details>':''}${release.withdrawalNotice?`<p class="muted small">${esc(release.withdrawalNotice)}</p>`:''}<label class="consent"><input type="checkbox" name="consent" value="${esc(policy)}" required> Acepto los <a href="/terminos">términos</a> y leí el <a href="/privacidad">aviso de privacidad</a>.</label><button name="action" value="order">${total?`Ir a Mercado Pago · ${ars(cents)}`:esc(ctaText)}</button>`).replace('<form ',`<form data-price="${cents/100}" `);
       const trust=`<ul class="trust-row"><li>Pago seguro con Mercado Pago</li><li>Lo recibís al instante, sin crear cuenta</li><li><a href="/arrepentimiento">Botón de arrepentimiento</a></li></ul>`;
       const cta=`<a class="button cta-top" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a>`;
       if(total){
@@ -1012,12 +1035,12 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1>${control(detalle,version,preview,result.input,esc)}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-        <a class="button cta-top cta-first" href="#comprar" data-cta="${esc(s.slug)}">${esc(ctaText)}</a><p class="muted small cta-sub">Informe en PDF al instante · Pago único con Mercado Pago</p>
+        ${quick('cta-first')}
         <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>Compará cada importe estimado con el recibo. El PDF explica las fórmulas y la base legal. Después de pagar también podés pegar los conceptos del recibo y revisar las diferencias en pantalla.</p>
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <section class="sample" data-muestra><h3>Una página de ejemplo · datos ficticios</h3>${muestraLiquidacion()}</section>
-        <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${cta}${trust}</section>
-        <section class="panel confirm" id="comprar"><h2>Confirmá tu compra</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago y te llega el enlace por correo. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
+        <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${quick()}${trust}</section>
+        <section class="panel confirm" id="comprar"><h2>¿Tenés un código de descuento?</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
         ${values.cobrado==='no'?`<section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>`: ''}
         ${encuesta}${alcanceLiquidacion(sourceName,sourceUrl)}`);
       }
@@ -1111,7 +1134,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     res.setHeader('Set-Cookie',cookie('',0));
     return redirect(res,'/');
   }
-  const orderRoute=path.match(/^\/p\/([a-f0-9]{64})(\/pdf|\/checkout)?$/);
+  const orderRoute=path.match(/^\/p\/([a-f0-9]{64})(\/pdf|\/checkout|\/correo)?$/);
   if(orderRoute){
     const secret=orderRoute[1];
     const order=one('SELECT * FROM orders WHERE access_digest=?',hash(secret));
@@ -1138,12 +1161,23 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       await form(req);
       return redirect(res,await startCheckout(order,secret));
     }
+    if(method==='POST'&&subpath==='/correo'){
+      limit(req,'correo',10);
+      const values=await form(req);
+      const email=String(values.email||'').trim().toLowerCase();
+      if(!validEmail(email)||isGuest(email)) fail(422,'Revisá el correo.');
+      if(!claimOrder(order,email)) fail(409,'Este pedido ya tiene un correo asociado.');
+      sql("UPDATE deliveries SET state='pending',attempts=0,next=0 WHERE order_id=? AND state IN ('sin_correo','failed')",order.id);
+      return redirect(res,self+'?correo=1');
+    }
     if(method!=='GET'||subpath) fail(405,'Método no permitido');
     const ready=order.state==='ready'&&!order.purged_at;
+    const sinCorreo=isGuest(one('SELECT email FROM users WHERE id=?',order.user_id)?.email);
+    const correoBox=ready&&sinCorreo?`<div class="panel"><h2>¿Te lo mandamos por correo?</h2><p class="muted small">Opcional. Así lo tenés guardado y podés pedirlo de nuevo desde «Mis informes».</p>${post(self+'/correo','<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label>'+button('Mandámelo'))}</div>`:'';
     if(ready) sql('UPDATE orders SET accessed_at=COALESCE(accessed_at,?) WHERE id=?',time(),order.id);
     const name=getService(order.slug)?.name||'Pedido';
     const body=order.purged_at?'<p>El contenido de este pedido se eliminó por la política de conservación de datos.</p>'
-      :ready?`<p class="status">Pago acreditado</p><p>${!isReclamo(getService(order.slug))?'Tu informe está listo':'Tu nota está lista'}. También te enviamos este enlace por correo.</p>${link(self+'/pdf','Descargar PDF')}${order.slug==='liquidacion-final'&&order.result?comparador(JSON.parse(unseal(order.result)).rubros,esc):''}${order.slug==='monotributocheck'?portalInvite(order):''}`
+      :ready?`<p class="status">Pago acreditado</p><p>${!isReclamo(getService(order.slug))?'Tu informe está listo':'Tu nota está lista'}.${sinCorreo?'':url.searchParams.get('correo')?' Te lo mandamos por correo.':' También te enviamos este enlace por correo.'}</p>${link(self+'/pdf','Descargar PDF')}${correoBox}${order.slug==='liquidacion-final'&&order.result?comparador(JSON.parse(unseal(order.result)).rubros,esc):''}${order.slug==='monotributocheck'?portalInvite(order):''}`
       :order.state==='pending'?`<div data-autorefresh><p>Estamos esperando la confirmación de Mercado Pago. Esta página se actualiza sola.</p></div><p class="muted small">Si todavía no pagaste, podés hacerlo ahora.</p>${post(self+'/checkout',button('Pagar con Mercado Pago'))}`
       :`<p>${esc(statuses[order.state])}</p>`;
     return show(name,`<h1>${!isReclamo(getService(order.slug))?'Tu informe':'Tu reclamo'}</h1><section class="panel"><p class="muted small">${esc(name)} · Pedido ${esc(order.id)} · ${ars(order.cents)}${order.mode==='test'?' · Ambiente de prueba':''}</p>${body}<p class="muted small">Guardá este enlace: es privado y te da acceso a tu compra.</p></section>${ready?noteBlock(order):''}`);

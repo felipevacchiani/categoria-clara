@@ -187,3 +187,4 @@ pre.snippet{white-space:pre-wrap;word-break:break-all;background:var(--surface);
 .lf-compare output{font-weight:600}
 .lf-survey [hidden],.lf-survey[hidden]{display:none}
 .total-card .total-rows dd{overflow-wrap:anywhere}
+.quick{max-width:40rem;margin:0}.quick-pay{width:100%;font-size:1.08rem;font-weight:700;padding:.95rem 1.2rem;background:var(--accent);color:var(--ink)}.quick-pay.cta-first{margin:-.6rem 0 .3rem}

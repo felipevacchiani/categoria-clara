@@ -119,7 +119,7 @@ pitch['liquidacion-final'] = {
   tagline: 'Revisá qué deberían pagarte por los días trabajados, las vacaciones y el aguinaldo, y si corresponde una indemnización.',
   offer: 'Revisá los conceptos gratis. Si ya cobraste, compará tu pago con la estimación. El informe detallado y el comparador por rubro cuestan {precio} en un único pago.',
   formCta: 'Ver mi resultado gratis',
-  placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', mejorVariable: 'Ej.: 400.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
+  placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', promAnual: 'Ej.: 400.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },
   free: [
     'Qué conceptos corresponden según los datos que cargaste',
     'Qué revisar en tu recibo si ya cobraste',
@@ -141,13 +141,13 @@ pitch['liquidacion-final'] = {
   method: [
     ['Ley vigente', 'Usamos la Ley de Contrato de Trabajo 20.744 con los cambios de la Ley 27.802 (reforma laboral, vigente desde el 6/3/2026).'],
     ['Concepto por concepto', 'Días trabajados, aguinaldo proporcional, vacaciones no gozadas, preaviso, integración del mes e indemnización por antigüedad, cada uno con su fórmula y su artículo.'],
-    ['Descuentos de ley', 'El 17% (jubilación, PAMI y obra social) se descuenta solo de los conceptos remunerativos. Los indemnizatorios no llevan descuentos.'],
+    ['Descuentos de ley', 'Estimamos el 17% sobre conceptos remunerativos, sin topes ni retenciones particulares. Los indemnizatorios no llevan descuentos.'],
     ['Límites', 'Es una estimación con los datos que cargás. No incluye adicionales propios de tu convenio ni multas, y no reemplaza la consulta con un abogado laboralista.']
   ],
   faq: [
     ['¿Qué es gratis y qué se paga?', 'La vista previa gratis muestra qué conceptos revisar. Si ingresás lo que cobraste y queda por debajo de lo estimado, te avisamos. El informe en PDF trae el total en mano, cuánto vale cada concepto, cómo se calcula, su base legal y una tabla para comparar con tu recibo.'],
     ['¿Qué cambió con la reforma laboral?', 'Desde la Ley 27.802 (marzo 2026), la indemnización por antigüedad se calcula sobre el mejor sueldo mensual, normal y habitual, sin aguinaldo, vacaciones ni premios no mensuales. Si hay tope de convenio, la base no puede bajar del 67% del sueldo. En el período de prueba ya no corresponde preaviso.'],
-    ['¿Cuánto tiempo tiene el empleador para pagar?', 'Cuatro días hábiles desde el egreso. El certificado de trabajo se entrega dentro de los 30 días.'],
+    ['¿Cuánto tiempo tiene el empleador para pagar?', 'Cuatro días hábiles desde el egreso. Para egresos desde el 6/3/2026, los certificados se entregan dentro de los 45 días hábiles.'],
     ['¿Sirve si renuncié?', 'Sí. Al renunciar no hay indemnización, pero te corresponden los días trabajados, el aguinaldo proporcional y las vacaciones no gozadas.'],
     ['¿Incluye horas extra y comisiones?', 'Sí: si las cobrás, cargás su promedio mensual y se suman a cada concepto. Lo que no incluye son los adicionales propios de tu convenio, las multas y los reclamos judiciales.'],
     ['¿Cómo recibo el informe?', 'Pagás con Mercado Pago y descargás el PDF apenas se acredita el pago. También te llega el enlace por correo. No hace falta crear una cuenta.'],
@@ -209,9 +209,9 @@ const laboralCases = [
   { path: 'cuanto-me-corresponde-si-renuncio', service: 'liquidacion-final', title: 'Liquidación final por renuncia 2026: qué te corresponde y cuánto cobrás', intro: 'Al renunciar no cobrás indemnización, pero sí todo lo que generaste hasta tu último día. Calculá el total antes de firmar.',
     points: ['Días trabajados del último mes.', 'Aguinaldo proporcional del semestre.', 'Vacaciones no gozadas proporcionales, más su aguinaldo.', 'La renuncia se envía por telegrama laboral gratuito o en persona ante la autoridad laboral.'] },
   { path: 'como-saber-si-mi-liquidacion-final-esta-bien', service: 'liquidacion-final', title: '¿Cómo saber si te pagaron bien la liquidación final?', intro: 'Cargá tu caso para ver gratis qué conceptos revisar. Si ingresás lo que cobraste y queda por debajo de lo estimado, te mostramos un aviso. Los importes y el detalle para comparar están en el PDF.',
-    points: ['Revisá que el recibo detalle cada concepto: días trabajados, aguinaldo, vacaciones no gozadas y, si te despidieron sin causa, preaviso, integración e indemnización.', 'Los que más se omiten o se calculan mal son el aguinaldo sobre las vacaciones, el preaviso y la integración del mes.', 'Si cobrabas horas extra o comisiones todos los meses, tienen que estar en la base de la indemnización.', 'La liquidación se paga dentro de los 4 días hábiles desde el egreso.'] },
+    points: ['Revisá que el recibo detalle cada concepto: días trabajados, aguinaldo, vacaciones no gozadas y, si te despidieron sin causa, preaviso, integración e indemnización.', 'Verificá el preaviso y la integración del mes. El SAC sobre vacaciones no gozadas es un criterio discutido.', 'Si cobrabas horas extra o comisiones todos los meses, tienen que estar en la base de la indemnización.', 'La liquidación se paga dentro de los 4 días hábiles desde el egreso.'] },
   { path: 'horas-extra-y-comisiones-en-la-liquidacion-final', service: 'liquidacion-final', title: 'Horas extra y comisiones: ¿entran en la liquidación final?', intro: 'Sí. Los adicionales variables suman en el aguinaldo, las vacaciones y el preaviso, y si son habituales también en la indemnización por antigüedad.',
-    points: ['Se toma el promedio de lo cobrado en los últimos 6 meses.', 'Aguinaldo, vacaciones no gozadas, preaviso e integración se calculan sobre el sueldo más ese promedio.', 'Con la Ley 27.802, la indemnización por antigüedad usa la mejor remuneración mensual, normal y habitual: el mejor mes del último año, con los adicionales cobrados en 6 o más de los últimos 12 meses.', 'Los premios ocasionales o anuales no entran en la base de la indemnización.'] },
+    points: ['Los promedios varían según el concepto.', 'Para el SAC al egreso se toma la doceava parte de las remuneraciones devengadas en el semestre y se resta lo ya cobrado por ese SAC.', 'Para la antigüedad, desde el 6/3/2026 se computan las variables habituales con el mayor promedio entre los últimos 6 y 12 meses.', 'Los premios ocasionales o anuales no entran en la base de la indemnización.'] },
   { path: 'firme-la-liquidacion-final-puedo-reclamar', service: 'liquidacion-final', title: 'Firmé la liquidación final: ¿puedo reclamar si me pagaron de menos?', intro: 'Sí. Aunque hayas firmado el recibo sin reservas, si el pago fue insuficiente se toma como pago a cuenta y podés reclamar la diferencia.',
     points: ['El art. 260 de la Ley de Contrato de Trabajo dice que un pago insuficiente es a cuenta del total, aunque lo recibas sin reservas.', 'El plazo para reclamar es de 2 años desde que se debía pagar (art. 256).', 'El primer paso es intimar por telegrama laboral, que es gratuito para el trabajador.', 'Antes de reclamar, calculá cuánto te deben y en qué conceptos está la diferencia.'] }
 ];

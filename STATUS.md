@@ -11,7 +11,9 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 
 ## En curso
 
-- Rama codex/liquidacion-antes-de-cobrar, pendiente de publicación. Comparación gratis desde el correo, métricas de retorno y baja del evento publicitario de conversión por visita.
+- PR #9 publicado. Comparación desde el correo, métricas de retorno y baja de la conversión por visita.
+- Rama codex/correcciones-liquidacion, motor 1.3.0 pendiente. Coordinar aprobación y versión del producto en release.json con el despliegue. No reutilizar la aprobación 1.2.0.
+- Tras publicar, revisar /admin/revision-liquidaciones. Las señales requieren validación con recibos originales.
 
 - Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).
 - Google Ads Liquidación bajado a $1.000/día el 20/12 (regla del 19/12).

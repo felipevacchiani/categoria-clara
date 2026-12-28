@@ -27,7 +27,12 @@ function antiguedad(desde, hasta) {
   const a = new Date(utc(desde)), b = new Date(utc(hasta) + DAY);
   let meses = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
   if (b.getUTCDate() < a.getUTCDate()) meses--;
-  return { anios: Math.floor(meses / 12), meses: meses % 12, total: meses };
+  const anios = Math.floor(meses / 12);
+  // Comparar con la fecha límite, no con meses truncados. Si el mes de
+  // destino es más corto, usar su último día sin desbordar al siguiente.
+  const y = a.getUTCFullYear() + anios, m = a.getUTCMonth() + 3;
+  const limite = Date.UTC(y, m, Math.min(a.getUTCDate(), daysIn(y, m)));
+  return { anios, meses: meses % 12, total: meses, superaTres: b.getTime() > limite };
 }
 
 // ¿La antigüedad entre dos fechas (inclusive el día final) supera N años? Exactamente N años no los supera.
@@ -72,12 +77,20 @@ export const liquidacionFields = num => [
   { ...num('sueldo', 'Tu mejor sueldo bruto mensual del último año'), unit: 'pesos', hint: 'Si cobrás variables, cargá solo la parte fija y completá los adicionales por separado. Excluí aguinaldo y vacaciones.' },
   { ...choice('variable', '¿Cobrabas horas extra, comisiones o premios además del sueldo fijo?', VARIABLE), hint: 'Contá en cuántos de los últimos 12 meses los cobraste. Si fueron 6 o más, entran en la base de la indemnización (art. 245 LCT, Ley 27.802). Aguinaldo y vacaciones no cuentan.' },
   { ...num('promVariable', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:habitual', hint: 'Sumá lo que cobraste por horas extra, comisiones y premios en los últimos 6 meses y dividilo por 6.' },
-  { ...num('mejorVariable', 'Adicionales que cobraste en tu mejor mes del último año'), unit: 'pesos', show: 'variable:habitual', hint: 'El mes en que más cobraste entre sueldo y adicionales: cargá solo los adicionales de ese mes. Se usa para la indemnización por antigüedad, que toma el mejor mes (art. 245 LCT).' },
+  { ...num('promAnual', 'Promedio mensual de adicionales habituales del último año'), unit: 'pesos', show: 'variable:habitual', optional: true, hint: 'Opcional. Para despidos desde el 6/3/2026 usamos el mayor entre este promedio y el de 6 meses. Sin este dato se estima con el semestral. No cargues el mejor mes.' },
+  { ...num('mejorVariable', 'Adicionales del mejor mes antes de la reforma'), unit: 'pesos', advanced: true, optional: true, hint: 'Solo para egresos anteriores al 6/3/2026. No se usa después de esa fecha.' },
   { ...num('promOcasional', 'Promedio mensual de esos adicionales (últimos 6 meses)'), unit: 'pesos', show: 'variable:ocasional', hint: 'Sumá lo que cobraste por esos conceptos en los últimos 6 meses y dividilo por 6.' },
-  { ...num('tomadas', 'Días de vacaciones que ya te tomaste este año'), unit: 'días', hint: 'Si no te tomaste ninguno, poné 0.' },
+  { ...num('tomadas', 'Días de vacaciones ya usados a cuenta del año de egreso'), unit: 'días', hint: 'No restes días de años anteriores aunque los hayas tomado este año. Si no usaste días del período actual, poné 0.' },
   { ...choice('preaviso', '¿Te avisaron del despido con anticipación?', PREAVISO), show: 'motivo:sin_causa' },
   { ...choice('tope', '¿Aplicás el tope de tu convenio a la indemnización?', TOPE), show: 'motivo:sin_causa', hint: 'Solo cambia el resultado si tu sueldo supera 3 veces el promedio de los sueldos de tu convenio (art. 245 LCT), algo que pasa en puestos jerárquicos. Si no sabés, elegí «No»: si tu sueldo es alto, te avisamos. Los topes se publican en argentina.gob.ar/trabajo/topes.' },
   { ...num('topeMonto', 'Tope indemnizatorio de tu convenio'), unit: 'pesos', show: 'tope:si', hint: 'Lo publica la Secretaría de Trabajo para cada convenio.' },
+  ...[
+    ['sueldoActual','Sueldo fijo bruto vigente al egreso','Por mes completo, si difiere del mejor sueldo.'],
+    ['devengadoMes','Bruto remunerativo por los días del mes de egreso','Total real del período trabajado, con variables, sin SAC ni indemnizaciones. Reemplaza la estimación por días.'],
+    ['devengadoPrevio','Brutos remunerativos anteriores del mismo semestre','Sumá los recibos desde enero o julio hasta el mes anterior al egreso. Incluí variables y excluí SAC e indemnizaciones. Si lo dejás vacío estimamos con el sueldo mensual.'],
+    ['sacPagado','Aguinaldo bruto ya cobrado de ese semestre','Incluí anticipos del mismo semestre. No ingreses el neto.'],
+    ['promVacaciones','Promedio de variables para vacaciones','Si elegís el promedio del año en vez del semestral, ingresalo acá. Solo si cobrás adicionales.']
+  ].map(([key,label,hint])=>({...num(key,label),unit:'pesos',hint,optional:true,advanced:true})),
   choice('cobrado', '¿Ya te pagaron la liquidación final?', COBRADO),
   { ...num('pagado', 'Total que te pagaron, en mano'), unit: 'pesos', show: 'cobrado:si', hint: 'El neto que cobraste por la liquidación final (el "total a cobrar" del recibo).' }
 ];
@@ -93,26 +106,40 @@ export function detalleLiquidacion(x) {
   const out = new Date(tOut), y = out.getUTCFullYear(), m = out.getUTCMonth(), dia = out.getUTCDate(), dm = daysIn(y, m);
   const ant = antiguedad(x.ingreso, x.egreso);
   const S = x.sueldo;
-  // Adicionales variables: entran en días, aguinaldo, vacaciones (art. 155), preaviso e integración (art. 232).
+  // Los devengados informados reemplazan la aproximación mensual para haberes y SAC.
   // En la base del art. 245 solo si son mensuales y habituales (Ley 27.802: mejor remuneración mensual, normal y habitual).
   const prom = x.variable === 'habitual' ? x.promVariable : x.variable === 'ocasional' ? x.promOcasional : 0;
-  if (x.variable && x.variable !== 'no' && !(prom > 0)) fail('Ingresá el promedio mensual de tus adicionales.');
-  const R = S + prom; // remuneración total mensual estimada
-  // Base del art. 245: mejor remuneración mensual, normal y habitual (Ley 27.802). Con adicionales habituales se toma
-  // el mejor mes (sueldo + adicionales de ese mes), nunca menos que sueldo + promedio. El resto de los conceptos usa el promedio.
-  if (x.variable === 'habitual' && !(x.mejorVariable > 0)) fail('Ingresá los adicionales de tu mejor mes.');
-  const mejor = x.variable === 'habitual' ? Math.max(x.mejorVariable, prom) : 0;
-  const B = x.variable === 'habitual' ? S + mejor : S; // base del art. 245
-  const items = []; // [concepto, importe, remunerativo, detalle]
+  if (x.variable && x.variable !== 'no' && !(prom > 0 || (x.variable === 'habitual' && prom === 0 && x.promAnual > 0))) fail('Ingresá el promedio mensual de tus adicionales.');
+  const vigente = x.sueldoActual ?? S;
+  if (!(vigente > 0) || vigente > S) fail('El sueldo fijo vigente debe ser positivo y no superar el mejor sueldo fijo.');
+  const R = r2(vigente + prom);
+  const reforma = x.egreso >= '2026-03-06';
+  const habitual = x.variable === 'habitual';
+  const adicionalBase = habitual ? Math.max(prom, (reforma ? x.promAnual : x.mejorVariable) ?? 0) : 0;
+  const B = S + adicionalBase;
+  const items = [];
+  const inicioMes = Math.max(tIn, Date.UTC(y,m,1));
+  const diasMes = (tOut - inicioMes) / DAY + 1;
+  const haberes = x.devengadoMes ?? r2(R * diasMes / dm);
+  items.push(['Días trabajados del mes', haberes, true, `${diasMes} de ${dm} días de ${String(m + 1).padStart(2, '0')}/${y}${x.devengadoMes != null ? ' (importe informado)' : ''}`]);
 
-  // 1. Días trabajados del mes de egreso.
-  items.push(['Días trabajados del mes', r2(R * dia / dm), true, `${dia} de ${dm} días de ${String(m + 1).padStart(2, '0')}/${y}`]);
-
-  // 2. Aguinaldo proporcional del semestre.
+  // Art. 123: cada mes completo suma un sueldo, no una fracción de 181/184 días.
   const sem = semestre(tOut);
-  const desdeSem = Math.max(sem.inicio, tIn);
-  const diasSem = (tOut - desdeSem) / DAY + 1;
-  items.push(['Aguinaldo (SAC) proporcional', r2(R / 2 * diasSem / sem.dias), true, `${diasSem} de ${sem.dias} días del ${sem.nombre}`]);
+  const inicio = Math.max(sem.inicio,tIn);
+  let anteriores = 0;
+  for (let mes = new Date(inicio).getUTCMonth(); mes < m; mes++) {
+    const dias = daysIn(y,mes);
+    const primero = Math.max(Date.UTC(y,mes,1),inicio);
+    anteriores += r2(R * ((Date.UTC(y,mes+1,1)-primero)/DAY) / dias);
+  }
+  const hayPrevios = inicio < Date.UTC(y,m,1);
+  if (!hayPrevios && x.devengadoPrevio > 0) fail('No hay meses anteriores trabajados en este semestre. Revisá el acumulado.');
+  const devengado = r2((x.devengadoPrevio ?? anteriores) + haberes);
+  const anticipo = x.sacPagado ?? 0;
+  const sac = r2(devengado / 12);
+  const estimado = (hayPrevios && x.devengadoPrevio == null) || x.devengadoMes == null;
+  items.push(['Aguinaldo (SAC) proporcional', Math.max(0,r2(sac-anticipo)), true,
+    `art. 123 LCT, ${sem.nombre}, remuneraciones ${estimado?'estimadas':'informadas'} ${money(devengado)} / 12${anticipo?' menos SAC bruto cobrado '+money(anticipo):''}`]);
 
   // 3. Vacaciones no gozadas proporcionales (arts. 150, 155 y 156 LCT) y su SAC.
   const anual = diasVacaciones(x.ingreso, y);
@@ -120,10 +147,11 @@ export function detalleLiquidacion(x) {
   const diasAnio = (tOut - desdeAnio) / DAY + 1;
   const largo = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / DAY;
   const vacDias = Math.max(0, r2(anual * diasAnio / largo - x.tomadas));
-  const vac = r2(R / 25 * vacDias);
+  const baseVac = vigente + (x.variable && x.variable !== 'no' ? x.promVacaciones ?? prom : 0);
+  const vac = r2(baseVac / 25 * vacDias);
   if (vac > 0) {
-    items.push(['Vacaciones no gozadas', vac, false, `${num2(vacDias)} días (${anual} por año según tu antigüedad, proporcional a ${diasAnio} días trabajados en ${y}${x.tomadas ? `, menos ${num2(x.tomadas)} ya tomados` : ''}), a ${prom ? 'sueldo más promedio de adicionales' : 'sueldo'} / 25`]);
-    items.push(['SAC sobre vacaciones no gozadas', r2(vac / 12), false, 'un doceavo de las vacaciones']);
+    items.push(['Vacaciones no gozadas', vac, false, `${num2(vacDias)} días (${anual} por año según tu antigüedad, proporcional a ${diasAnio} días trabajados en ${y}${x.tomadas ? `, menos ${num2(x.tomadas)} ya tomados` : ''}), a ${baseVac !== vigente ? 'sueldo más promedio de adicionales' : 'sueldo'} / 25`]);
+    items.push(['SAC sobre vacaciones no gozadas', r2(vac / 12), false, 'criterio discutido, se incluye un doceavo de las vacaciones']);
   }
 
   // 4. Despido sin causa fuera del período de prueba: preaviso, integración y antigüedad.
@@ -131,7 +159,7 @@ export function detalleLiquidacion(x) {
   if (sinCausa) {
     if (x.preaviso === 'no') {
       const meses = excede(x.ingreso, x.egreso, 5) ? 2 : 1; // art. 231: dos meses solo si supera 5 años
-      const pre = R * meses;
+      const pre = r2(R * meses);
       items.push(['Indemnización sustitutiva del preaviso', pre, false, `${meses} ${meses > 1 ? 'meses' : 'mes'} de sueldo (${meses > 1 ? 'más' : 'hasta'} de 5 años de antigüedad)`]);
       items.push(['SAC sobre preaviso', r2(pre / 12), false, 'un doceavo del preaviso']);
       if (dia < dm) {
@@ -144,8 +172,8 @@ export function detalleLiquidacion(x) {
       if (!(x.topeMonto > 0)) fail('Ingresá el tope de tu convenio.');
       if (x.topeMonto < B) { base = Math.max(x.topeMonto, B * 0.67); topeAplicado = true; }
     } else if (B > UMBRAL_TOPE()) revisarTope = true;
-    const anios = Math.max(1, ant.anios + (ant.meses > 3 ? 1 : 0));
-    const indem = Math.max(r2(base * anios), B);
+    const anios = Math.max(1, ant.anios + (ant.superaTres ? 1 : 0));
+    const indem = r2(base * anios);
     items.push(['Indemnización por antigüedad (art. 245)', indem, false, `${anios} ${anios > 1 ? 'períodos' : 'período'} (años completos más fracción mayor de 3 meses) x ${money(base)}${topeAplicado ? ' (base con tope de convenio, nunca menos del 67% de tu sueldo)' : ''}`]);
   }
 
@@ -172,7 +200,15 @@ export function detalleLiquidacion(x) {
     `- Descuentos de ley (17% sobre días trabajados y aguinaldo): ${money(aportes)}.`,
     `- Total a cobrar estimado: ${money(neto)}.`
   ];
-  if (prom) lines.push(`- Adicionales: se sumó tu promedio de ${money(prom)} por mes a días trabajados, aguinaldo, vacaciones, preaviso e integración${x.variable === 'habitual' ? ' ; para la indemnización por antigüedad se tomó tu mejor mes (${money(S + mejor)}), porque son habituales' : '. No se sumó a la indemnización por antigüedad porque no los cobrás todos los meses'}.`);
+  if (x.variable && x.variable !== 'no') lines.push(`- Adicionales: promedio mensual de ${money(prom)} para estimar haberes, preaviso e integración. Base mensual de vacaciones: ${money(baseVac)}.`);
+  if (sinCausa && habitual) {
+    lines.push(`- Variables para antigüedad: ${money(adicionalBase)}. ${reforma
+      ? x.promAnual == null ? 'Estimación con 6 meses. Falta el promedio anual, que podría aumentar la base.' : 'Se usó el mayor promedio entre 6 y 12 meses.'
+      : 'Cálculo previo a la reforma. Verificar la base histórica.'}`);
+  }
+  if (estimado) lines.push('- SAC al egreso: se estimaron los importes faltantes con el sueldo vigente y el promedio de variables informado. Si hubo aumentos o anticipos, verificá los recibos del semestre.');
+  if (anticipo > sac) lines.push('- El anticipo supera el SAC estimado. No se descontó la diferencia de otros rubros. Revisá los recibos.');
+  if (vac > 0) lines.push(`- Si no se computa SAC sobre vacaciones no gozadas, el neto estimado sería ${money(r2(neto-r2(vac/12)))}. Verificá el criterio aplicable antes de reclamar.`);
   if (comparar) {
     const grandes = [...items].sort((a, b) => b[1] - a[1]).slice(0, 3).map(i => `${i[0].toLowerCase()} (${money(i[1])})`);
     lines.push('--- COMPARACIÓN CON LO QUE COBRASTE ---',
@@ -185,17 +221,18 @@ export function detalleLiquidacion(x) {
 
   lines.push('--- LO QUE TENÉS QUE SABER ---');
   if (revisarTope) lines.push(`- Revisá el tope de tu convenio: con tu sueldo, es posible que el tope del art. 245 baje la indemnización por antigüedad, y este cálculo no lo aplica. Buscá el tope de tu convenio en argentina.gob.ar/trabajo/topes y cargalo en la pregunta del tope. Aun con tope, la base no puede ser menor al 67% de tu sueldo (${money(r2(B * 0.67))}).`);
-  if (sinCausa && ant.total < 6) lines.push('- Atención: con menos de 6 meses de antigüedad probablemente estabas en período de prueba (6 meses en general, más largo en algunas empresas o convenios). En ese caso no corresponden indemnización, preaviso ni integración: recalculá eligiendo "durante el período de prueba".');
-  if (sinCausa) lines.push(
-    '- Desde la Ley 27.802 (marzo 2026), la base de la indemnización por antigüedad es el mejor sueldo mensual, normal y habitual: no incluye aguinaldo, vacaciones ni premios que no se cobren todos los meses.',
-    '- Si tu convenio tiene tope, la base no puede quedar por debajo del 67% de tu sueldo, y la indemnización nunca es menor a un mes de sueldo.',
+  if (sinCausa && reforma && ant.total < 6) lines.push('- Atención: con menos de 6 meses de antigüedad probablemente estabas en período de prueba (6 meses en general, más largo en algunas empresas o convenios). En ese caso no corresponden indemnización, preaviso ni integración: recalculá eligiendo "durante el período de prueba".');
+  if (sinCausa && reforma) lines.push(
+    '- Desde la Ley 27.802 (marzo 2026), la base de la indemnización por antigüedad es el mejor sueldo mensual, normal y habitual: no incluye aguinaldo, vacaciones ni premios no mensuales.',
+    '- Si tu convenio tiene tope, la base no puede quedar por debajo del 67% de tu sueldo, y la indemnización nunca es menor a un mes de la base aplicable.',
     x.preaviso === 'si' ? '- Como te preavisaron, no corresponden la indemnización sustitutiva del preaviso ni la integración del mes.' : '- Si no te preavisaron, te corresponden el preaviso (1 mes hasta 5 años de antigüedad, 2 meses si son más) y la integración de los días que faltaban del mes.'
   );
-  if (prueba) lines.push('- En el período de prueba no corresponden indemnización por antigüedad, preaviso ni integración del mes (Ley 27.802). Sí te tienen que pagar los días trabajados, el aguinaldo y las vacaciones proporcionales.');
+  if (!reforma) lines.push('- Egreso anterior al 6/3/2026. Verificá la normativa histórica antes de usar el resultado.');
+  if (prueba && reforma) lines.push('- En el período de prueba no corresponden indemnización por antigüedad, preaviso ni integración del mes (Ley 27.802). Sí te tienen que pagar los días trabajados, el aguinaldo y las vacaciones proporcionales.');
   if (x.motivo === 'renuncia') lines.push('- Al renunciar no corresponde indemnización, pero sí los días trabajados, el aguinaldo proporcional y las vacaciones no gozadas. La renuncia se hace por telegrama laboral gratuito o en forma personal ante la autoridad.');
   lines.push(
     '- Los conceptos indemnizatorios (vacaciones no gozadas, preaviso, integración, antigüedad y sus aguinaldos) no llevan aportes y en general están exentos de Ganancias.',
-    '- El empleador tiene 4 días hábiles desde el egreso para pagar la liquidación final, y 30 días corridos para entregarte el certificado de trabajo (art. 80 LCT).'
+    reforma ? '- Para trabajadores mensualizados, el plazo de pago es de 4 días hábiles desde el egreso. Certificados de trabajo: 45 días hábiles (art. 80 LCT).' : '- Verificá los plazos de pago y entrega de certificados vigentes al egreso.'
   );
 
   lines.push(
@@ -204,7 +241,7 @@ export function detalleLiquidacion(x) {
     '2. Si falta algún concepto o un importe no coincide, firmá agregando "en disconformidad" o "a cuenta de mayor cantidad": así no renunciás a reclamar la diferencia.',
     '3. Exigí el certificado de trabajo y la constancia de aportes (art. 80 LCT) y, si te despidieron, la documentación para el seguro de desempleo de ANSES.',
     '4. Si no te pagan en 4 días hábiles o hay diferencias, podés reclamar gratis en el servicio de conciliación laboral de tu provincia o en la Secretaría de Trabajo.',
-    `Informe estimativo basado en los datos que ingresaste y en la ${NORMAS.id}. ${prom ? 'Los adicionales se toman por su promedio: si tu mejor mes fue más alto, el aguinaldo puede ser mayor. ' : ''}No incluye adicionales propios de tu convenio ni multas, y no reemplaza la revisión de un abogado laboralista o un contador.`
+    `Informe estimativo basado en los datos que ingresaste y en la ${NORMAS.id}. El 17% es orientativo, sin topes de aportes ni retenciones particulares. No incluye adicionales propios de tu convenio ni multas, y no reemplaza la revisión de un abogado laboralista o un contador.`
   );
   return {lines, estado:veredicto || 'pendiente', neto, margen,
     rubros: [...items.map(([nombre,valor])=>[nombre, r2(valor)]), ['Descuentos', aportes]]};
@@ -281,4 +318,23 @@ export function evaluateAguinaldo(x) {
     '- Si te despidieron o renunciaste, el aguinaldo proporcional se cobra con la liquidación final.',
     'Cálculo estimativo con la Ley 23.041 y la LCT. Si cobrás variables (horas extra, comisiones), el mejor sueldo los incluye. Si te pagan Ganancias, el neto puede ser menor.'
   ];
+}
+
+// Los pedidos antiguos conservan el informe, no los recibos originales.
+// Estas señales orientan la revisión y nunca modifican el PDF emitido.
+export function revisarInformeAnterior(lines) {
+  const fechas = lines.find(l=>l.startsWith('Caso:'))?.match(/Ingreso (\d{2}\/\d{2}\/\d{4}), egreso (\d{2}\/\d{2}\/\d{4})/);
+  if (!fechas) return ['Sin fechas verificables'];
+  const [desde,hasta] = fechas.slice(1).map(f=>f.split('/').reverse().join('-'));
+  const motivos = [];
+  if (desde.slice(0,7)===hasta.slice(0,7) && !desde.endsWith('-01')) motivos.push('Alta y egreso en el mismo mes');
+  const antig = lines.find(l=>l.startsWith('- Indemnización por antigüedad'));
+  if (antig) {
+    const a = antiguedad(desde,hasta);
+    if (a.anios && a.meses===3 && a.superaTres) motivos.push('Fracción de antigüedad');
+    if (hasta>='2026-03-06' && lines.some(l=>l.includes('se tomó tu mejor mes'))) motivos.push('Promedios de variables');
+    if (antig.includes('base con tope') && antig.includes('1 período ')) motivos.push('Mínimo con tope');
+  }
+  if (lines.some(l=>l.startsWith('- Aguinaldo (SAC) proporcional'))) motivos.push('Contrastar SAC con recibos y anticipos');
+  return motivos;
 }

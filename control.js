@@ -1,8 +1,8 @@
 const ruta='/servicios/liquidacion-final';
 const moneda=n=>n.toLocaleString('es-AR',{style:'currency',currency:'ARS'});
 export const portada=`<div class="lf-options">
-<a href="${ruta}?cobrado=si#calcular" data-cobro="si"><strong>Ya me pagaron</strong>Comparar con lo que recibí →</a>
-<a href="${ruta}?cobrado=no#calcular" data-cobro="no"><strong>Todavía no cobré</strong>Preparar el control de mi recibo →</a></div>
+<a href="${ruta}?cobrado=no#calcular" data-cobro="no"><strong>Todavía no cobré</strong>Ver qué me corresponde →</a>
+<a href="${ruta}?cobrado=si#calcular" data-cobro="si"><strong>Ya me pagaron</strong>Comparar con lo que recibí →</a></div>
 <p class="small">Cálculo automático y orientativo. No incluye una revisión profesional individual. <a href="mailto:soporte@categoriaclara.com.ar">Consultá a soporte</a> · <a href="/estudios">Para estudios</a></p>`;
 export const variante=(session,estado)=>estado==='pendiente'&&parseInt(session?.slice(0,2),16)<128?'B':'A';
 export function control(d,v,preview,input,esc){
@@ -54,9 +54,15 @@ export function panelControl(all,since,table,esc,mode){
  LEFT JOIN orders o ON substr(e.id,8)=o.id AND e.kind='checkout_submit' GROUP BY tipo`,since,mode);
  const names={lf_pendiente_A:'Sin cobrar · conceptos',lf_pendiente_B:'Sin cobrar · aproximado',lf_ok_A:'Dentro del margen',lf_en_contra_A:'Cobró más',lf_a_favor_A:'Cobró menos'};
  const survey=all("SELECT kind,count(distinct session) n FROM events WHERE internal=0 AND created>=? AND slug='liquidacion-final' AND kind GLOB 'lf_encuesta_*' GROUP BY kind ORDER BY n DESC",since);
+ const recibos=Object.fromEntries(all(`SELECT kind,count(distinct session) n FROM events
+ WHERE internal=0 AND created>=? AND slug='liquidacion-final'
+ AND kind IN ('recibo_lead','recibo_return','recibo_comparado') GROUP BY kind`,since).map(r=>[r.kind,r.n]));
  const [ads]=all("SELECT count(*) ventas,coalesce(sum(cents),0) ingresos FROM orders WHERE created>=? AND state='ready' AND approved_payment IS NOT NULL AND mode=? AND internal=0 AND test=0 AND slug='liquidacion-final' AND channel='google_ads'",since,mode);
  return `<h2>Liquidación final · resultado y compra</h2><p>Sesiones diarias con un único tipo de resultado desde la actualización. Ventas por pedido aprobado y disponible. El grupo aproximado se asigna por sesión. Una misma persona puede volver otro día.</p>
  ${table(['Resultado','Sesiones','Vieron ejemplo','Clics','Inicios de pago','Ventas'],rows.map(r=>[names[r.tipo],r.vistas,r.ejemplo,r.clics,r.pagos,r.ventas]))}
+ <h3>Cálculos guardados por correo</h3>
+ ${table(['Solicitudes','Aperturas del enlace','Comparaciones realizadas'],[[recibos.recibo_lead||0,recibos.recibo_return||0,recibos.recibo_comparado||0]])}
+ <p class="small">Sesiones por día en cada paso. Una apertura puede corresponder a un cálculo guardado en otro período.</p>
  <details class="panel" data-lf-ads data-ventas="${ads.ventas}" data-ingresos="${ads.ingresos}"><summary>Google Ads · costo por venta y margen</summary>
  <p>${ads.ventas} informes disponibles atribuidos a Ads · ${moneda(ads.ingresos/100)}. Usá el gasto de Liquidación Final del mismo período según fecha de pedido. Los importes ingresados no se guardan.</p>
  <label>Gasto publicitario en pesos<input type="number" min="0" step="0.01" required></label>

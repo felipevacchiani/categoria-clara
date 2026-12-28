@@ -474,6 +474,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   // Depuración por antigüedad
   const {DatabaseSync}=await import('node:sqlite');
   const store=new DatabaseSync(env.DB_PATH);
+  store.prepare("UPDATE orders SET created=? WHERE id='orden-ana'").run(new Date().toISOString());
   store.prepare("UPDATE orders SET created='2020-01-01T00:00:00.000Z' WHERE id<>'orden-ana'").run();
   store.close();
   const purge=spawn(process.execPath,['server.js','depurar'],{env});
@@ -544,6 +545,44 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(vistaRapida,/Al pagar aceptás los <a href="\/terminos">términos<\/a>/);
   assert.doesNotMatch(vistaRapida,/name="consent" value="local-v1" required/);
   assert.doesNotMatch(vistaRapida.slice(0,vistaRapida.indexOf('panel recibo')),/name="email"/);
+  const siteJs=await (await get('/site.js')).text();
+  assert.match(siteJs,/gtag\('config', GADS\)/);
+  assert.doesNotMatch(siteJs,/GADS_VISTA|gtag\('event', 'conversion'|getElementById\('retomar'\)/);
+  for(const [path,motivo] of [['indemnizacion-por-despido-reforma-laboral-2026','despido'],['cuanto-me-corresponde-si-renuncio','renuncia']]){
+    const guide=await (await get('/guias/'+path)).text();
+    assert.equal(guide.split('Calcular mi liquidación por '+motivo+' gratis').length,3);
+  }
+  assert.match(vistaSinCobrar,/href="#guardar"/);
+  assert.match(vistaSinCobrar,/id="guardar"/);
+  assert.doesNotMatch(vistaCobrada,/href="#guardar"/);
+  const guardar={...datos,action:'recibo',email:'guardar@example.test'};
+  assert.equal((await send(liquidacion,guardar)).status,422);
+  assert.equal((await send(liquidacion,{...guardar,recibo_ok:'si'})).status,200);
+  const leads=new DatabaseSync(env.DB_PATH);
+  try {
+    const {token}=leads.prepare('SELECT token FROM recibo_leads WHERE email=?').get(guardar.email);
+    const saved=await (await get('/retomar/'+token)).text();
+    assert.match(saved,/Comparar mi pago gratis/);
+    assert.match(saved,/Volver a ver mi estimación/);
+    assert.doesNotMatch(saved,/guardar@example/);
+    const forms=[...saved.matchAll(/<form [^>]*action="\/servicios\/liquidacion-final"[^>]*>(.*?)<\/form>/gs)];
+    assert.equal(forms.length,2);
+    for(const [,html] of forms){
+      assert.equal((html.match(/name="cobrado"/g)||[]).length,1);
+      const fields=Object.fromEntries([...html.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+      if(fields.cobrado==='si'){
+        assert.equal((html.match(/name="pagado"/g)||[]).length,1);
+        fields.pagado='100.000';
+      }
+      const result=await (await send(liquidacion,fields)).text();
+      assert.match(result,fields.cobrado==='si'?/te faltarían cobrar/:/href="#guardar"/);
+    }
+    const panelCorreo=await (await get('/admin?periodo=7',admin)).text();
+    assert.match(panelCorreo,/Comparaciones realizadas/);
+    assert.equal(leads.prepare("SELECT count(*) n FROM events WHERE kind='recibo_comparado'").get().n,1);
+    leads.prepare('UPDATE recibo_leads SET created=? WHERE token=?').run(new Date(Date.now()-31*86400000).toISOString(),token);
+    assert.equal((await get('/retomar/'+token)).status,410);
+  } finally { leads.close(); }
   const backOf=from=>output.slice(from).match(/fixture-back https?:\/\/[^/]+(\/p\/[a-f0-9]{64})/)?.[1];
   let mark=output.length;
   const rapida=await send(liquidacion,{...datos,action:'order',consent:'local-v1'});

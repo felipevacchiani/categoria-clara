@@ -113,10 +113,10 @@ pitch.monotributocheck = {
 // ---- Trabajo: liquidación final (pago) y aguinaldo (gratis) ----
 pitch['liquidacion-final'] = {
   title: 'Liquidación final',
-  h1: '¿Te pagaron bien tu liquidación final?',
+  h1: '¿Qué te corresponde cobrar por despido o renuncia?',
   seoTitle: 'Calculadora de liquidación final e indemnización por despido 2026',
   seoDescription: 'Calculá tu liquidación final por despido o renuncia, con la reforma laboral 2026: indemnización, preaviso, vacaciones y aguinaldo. Informe en PDF opcional.',
-  tagline: 'Si renunciaste o te despidieron, revisá lo que cobraste o preparate para controlar tu recibo. Sin registrarte.',
+  tagline: 'Revisá qué deberían pagarte por los días trabajados, las vacaciones y el aguinaldo, y si corresponde una indemnización.',
   offer: 'Revisá los conceptos gratis. Si ya cobraste, compará tu pago con la estimación. El informe detallado y el comparador por rubro cuestan {precio} en un único pago.',
   formCta: 'Ver mi resultado gratis',
   placeholders: { sueldo: 'Ej.: 1.500.000', tomadas: 'Ej.: 0', topeMonto: 'Ej.: 3.000.000', promVariable: 'Ej.: 250.000', mejorVariable: 'Ej.: 400.000', promOcasional: 'Ej.: 100.000', pagado: 'Ej.: 8.000.000' },

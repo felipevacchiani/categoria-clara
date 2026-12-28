@@ -445,12 +445,23 @@ Este es el último correo que te mandamos por esta consulta.
 
 Categoría Clara · soporte@categoriaclara.com.ar
 No querés más correos: ${origin}/baja/${token}`;
+// En 1.3.0 se guardaba el importe, pero no la respuesta. Un campo vacío
+// no permite distinguir un SAC impago de uno ya abonado.
+function datosRecibo(lead){
+  const v=JSON.parse(unseal(lead.data).toString());
+  if(!v.sacCobrado && String(v.sacPagado??'').trim()) v.sacCobrado='si';
+  return v;
+}
 async function reciboFollowups(now=Date.now()){
   sql('DELETE FROM recibo_leads WHERE created<?',new Date(now-30*86400000).toISOString());
   if(!env.RESEND_KEY||!env.MAIL_FROM) return 0;
   let sent=0;
   for(const l of all('SELECT * FROM recibo_leads WHERE first_sent=0 AND unsub=0 AND created>? LIMIT 10',new Date(now-86400000).toISOString())){
-    try{const v=JSON.parse(unseal(l.data).toString());const r=evaluate(getService(l.slug),v);
+    try{
+      const v=datosRecibo(l);
+      const servicio=getService(l.slug);
+      // El reintento del primer correo solo usa nombres de rubros, sin comparar ni guardar una respuesta.
+      const r=evaluate(v.sacCobrado ? servicio : {...servicio,fields:servicio.fields.filter(f=>f.key!=='sacCobrado')},v);
       if((await sendMail(l.email,'Tu lista para revisar la liquidación final',reciboMail1(r.lines,l.token),'recibo1-'+l.id).catch(()=>null))?.ok){sql('UPDATE recibo_leads SET first_sent=1 WHERE id=?',l.id);sent++;}}catch{}
   }
   for(const l of all(`SELECT l.* FROM recibo_leads l WHERE l.second_sent=0 AND l.unsub=0 AND l.created<=?
@@ -522,11 +533,14 @@ const outreachPanel=()=>{
 db.exec('CREATE TABLE IF NOT EXISTS pending_reminders(order_id TEXT PRIMARY KEY,sent TEXT NOT NULL)');
 async function remindPending(now=Date.now()){
   if(!env.RESEND_KEY||!env.MAIL_FROM) return 0;
+  // Filtrar antes del LIMIT para que los pedidos viejos no bloqueen a los vigentes.
+  const versiones=JSON.stringify(Object.fromEntries(services.map(s=>[s.slug,s.version])));
   const rows=all(`SELECT o.*,u.email FROM orders o JOIN users u ON u.id=o.user_id
+    JOIN json_each(?) v ON v.key=o.slug AND v.value=o.version
     WHERE o.state='pending' AND o.mode=? AND o.internal=0 AND o.test=0 AND o.purged_at IS NULL AND o.access_sealed IS NOT NULL
       AND o.created<=? AND o.created>? AND NOT EXISTS (SELECT 1 FROM pending_reminders r WHERE r.order_id=o.id)
       AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.user_id=o.user_id AND x.slug=o.slug AND x.state IN ('ready','disputed'))
-    ORDER BY o.created LIMIT 20`,mode,new Date(now-3600000).toISOString(),new Date(now-86400000).toISOString());
+    ORDER BY o.created LIMIT 20`,versiones,mode,new Date(now-3600000).toISOString(),new Date(now-86400000).toISOString());
   let sent=0;
   for(const o of rows){
     if(o.email===adminEmail||isInternalEmail(o.email)) {sql('INSERT OR IGNORE INTO pending_reminders VALUES (?,?)',o.id,time());continue;}
@@ -728,8 +742,8 @@ function formFields(s,defaults,info){
   const render=f=>fieldHtml(f,defaults[f.key]??'',info.placeholders?.[f.key]);
   const extras=s.fields.filter(f=>f.advanced);
   return s.fields.filter(f=>!f.advanced).map(render).join('')+(extras.length
-    ? `<details class="helper"><summary>Ajustar con mis recibos y anticipos de aguinaldo (opcional)</summary>
-       <div class="helper-body"><p>Completá solo los importes que conozcas. Si ya cobraste el aguinaldo de este semestre, informalo para no sumarlo dos veces.</p>${extras.map(render).join('')}</div></details>`
+    ? `<details class="helper"><summary>Ajustar con mis recibos (opcional)</summary>
+       <div class="helper-body"><p>Completá solo los importes que conozcas.</p>${extras.map(render).join('')}</div></details>`
     : '');
 }
 const serviceForm=(s,origen,defaults,info,cents)=>post(pathFor(s),`<input type="hidden" name="origen" value="${esc(origen)}">`+formFields(s,defaults,info)+`<button name="action" value="preview">${info.formCta||(cents?(!isReclamo(s)?'Ver resultado gratis':'Ver vista previa gratis'):'Ver resultado')}</button>`);
@@ -1189,6 +1203,8 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const name=getService(order.slug)?.name||'Pedido';
     const body=order.purged_at?'<p>El contenido de este pedido se eliminó por la política de conservación de datos.</p>'
       :ready?`<p class="status">Pago acreditado</p><p>${!isReclamo(getService(order.slug))?'Tu informe está listo':'Tu nota está lista'}.${sinCorreo?'':url.searchParams.get('correo')?' Te lo mandamos por correo.':' También te enviamos este enlace por correo.'}</p>${link(self+'/pdf','Descargar PDF')}${correoBox}${order.slug==='liquidacion-final'&&order.result?comparador(JSON.parse(unseal(order.result)).rubros,esc):''}${order.slug==='monotributocheck'?portalInvite(order):''}`
+      :order.state==='pending'&&order.version!==getService(order.slug)?.version
+        ? `<p>Este pedido corresponde a una versión anterior. Si ya pagaste, esperá la confirmación y no vuelvas a pagar. Si todavía no pagaste, volvé a calcular con la versión actual.</p>${link(shown().some(s=>s.slug===order.slug)?pathFor(getService(order.slug)):'/','Volver al sitio')}`
       :order.state==='pending'?`<div data-autorefresh><p>Estamos esperando la confirmación de Mercado Pago. Esta página se actualiza sola.</p></div><p class="muted small">Si todavía no pagaste, podés hacerlo ahora.</p>${post(self+'/checkout',button('Pagar con Mercado Pago'))}`
       :`<p>${esc(statuses[order.state])}</p>`;
     return show(name,`<h1>${!isReclamo(getService(order.slug))?'Tu informe':'Tu reclamo'}</h1><section class="panel"><p class="muted small">${esc(name)} · Pedido ${esc(order.id)} · ${ars(order.cents)}${order.mode==='test'?' · Ambiente de prueba':''}</p>${body}<p class="muted small">Guardá este enlace: es privado y te da acceso a tu compra.</p></section>${ready?noteBlock(order):''}`);
@@ -1288,11 +1304,23 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const lead=one('SELECT * FROM recibo_leads WHERE token=?',reciboTok[2]);
     if(!lead||Date.parse(lead.created)<=Date.now()-30*86400000) return show('Enlace vencido','<h1>Este enlace ya no está disponible</h1><section class="panel"><p>Guardamos los datos 30 días. Podés volver a calcular en un minuto.</p><a class="button" href="/servicios/liquidacion-final">Ir a la calculadora</a></section>',{status:410});
     if(reciboTok[1]==='baja'){sql('UPDATE recibo_leads SET unsub=1 WHERE id=?',lead.id);return show('Listo','<h1>No te vamos a escribir más</h1><section class="panel"><p>Te dimos de baja de los correos de esta consulta.</p></section>');}
-    const v=JSON.parse(unseal(lead.data).toString());
+    const v=datosRecibo(lead);
     if(!botNow()) event('recibo_return',lead.slug,undefined,'correo');
     const {cobrado,pagado,...datos}=v;
+    if(!datos.sacCobrado){
+      delete datos.sacCobrado;
+      delete datos.sacPagado;
+    }
     const inputs=Object.entries(datos).map(([k,x])=>`<input type="hidden" name="${esc(k)}" value="${esc(x)}">`).join('');
     const destino='/servicios/'+lead.slug;
+    if(!datos.sacCobrado){
+      const preguntas=getService(lead.slug).fields
+        .filter(f=>['sacCobrado','sacPagado','cobrado','pagado'].includes(f.key))
+        .map(f=>fieldHtml(f)).join('');
+      return show('Tu resultado',`<h1>Tu liquidación guardada</h1><section class="panel">
+        <p>Conservamos tus fechas y tu sueldo. Para calcular el saldo necesitamos confirmar el aguinaldo.</p>
+        ${post(destino,inputs+preguntas+'<input type="hidden" name="desde_recibo" value="si"><button name="action" value="preview">Ver mi resultado</button>')}</section>`);
+    }
     const comparar=post(destino,inputs+`<input type="hidden" name="desde_recibo" value="si"><input type="hidden" name="cobrado" value="si">
       <label>¿Cuánto recibiste en mano?<input name="pagado" inputmode="decimal" placeholder="Ej.: 1.250.000" autocomplete="off" required></label>
       <button name="action" value="preview">Comparar mi pago gratis</button>`);

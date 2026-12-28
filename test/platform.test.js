@@ -26,7 +26,7 @@ const formValues={
   'ganancias-claro':{sueldo:'5.000.000',conyuge:'no',hijos:'0',hijos50:'si',alquiler:'0',domestico:'0',prepaga:'0'},
   'facturacheck':{cuit:'30-61234567-5',cae:'12345678912345',emision:'2026-01-01',vence:'2026-01-20'},
   'monotributocheck':{actividad:'servicios',categoria:'C',ingresos:'25000000',diciembre:'2500000',local:'no',superficie:'0',energia:'0',alquileres:'0',precio:'0',aportes:'general',billeteras:'si'},
-  'liquidacion-final':{motivo:'sin_causa',ingreso:'2019-03-10',egreso:'2026-11-20',sueldo:'1.500.000',variable:'no',tomadas:'5',preaviso:'no',tope:'no',cobrado:'no'},
+  'liquidacion-final':{motivo:'sin_causa',ingreso:'2019-03-10',egreso:'2026-11-20',sueldo:'1.500.000',variable:'no',tomadas:'5',sacCobrado:'no',preaviso:'no',tope:'no',cobrado:'no'},
   'aguinaldo':{sueldo:'1.200.000',ingreso:'2026-09-01',pago:'2026-12-31'},
   'importafacil':{mercaderia:'100',flete:'20',seguro:'5',cambio:'1000',cargos:'1000'},
   'mi-partida':{zona:'Córdoba',tipo:'nacimiento',anio:'1980'},
@@ -124,13 +124,13 @@ function signed(id,secret='secret'){
 }
 test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de prueba y renuncia',()=>{
   const liq=getService('liquidacion-final');
-  const base={motivo:'sin_causa',ingreso:'2019-03-10',egreso:'2026-11-20',sueldo:'1.500.000',variable:'no',tomadas:'5',preaviso:'no',tope:'no',cobrado:'no'};
+  const base={motivo:'sin_causa',ingreso:'2019-03-10',egreso:'2026-11-20',sueldo:'1.500.000',variable:'no',tomadas:'5',sacCobrado:'no',preaviso:'no',tope:'no',cobrado:'no'};
   const all=v=>evaluate(liq,{...base,...v}).lines.join('\n');
-  assert.equal(liq.version,'1.3.0');
+  assert.equal(liq.version,'1.3.1');
   const variables={variable:'habitual',promVariable:'200.000',promAnual:'300.000',mejorVariable:'500.000'};
   assert.match(all(variables),/art\. 245\): \$\s14\.400\.000,00/);
   assert.match(all({...variables,promAnual:''}),/Falta el promedio anual/);
-  assert.match(all({devengadoMes:'600.000',devengadoPrevio:'3.000.000',sacPagado:'50.000'}),/proporcional: \$\s250\.000,00/);
+  assert.match(all({devengadoMes:'600.000',devengadoPrevio:'3.000.000',sacCobrado:'si',sacPagado:'50.000'}),/proporcional: \$\s250\.000,00/);
   // Tope de convenio: la base no baja del 67% del sueldo (1.005.000 x 8 = 8.040.000).
   assert.match(all({tope:'si',topeMonto:'500.000'}),/art\. 245\): \$\s8\.040\.000,00/);
   assert.match(all({tope:'si',topeMonto:'1.200.000'}),/art\. 245\): \$\s9\.600\.000,00/);
@@ -497,7 +497,25 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const fichaLiq=await (await get(liquidacion)).text();
   assert.match(fichaLiq,/name="promAnual"[^>]*data-optional/);
   assert.match(fichaLiq,/name="sacPagado"[^>]*data-optional/);
-  assert.equal((await send(liquidacion,{...datos,action:'preview',sacPagado:'-1'})).status,422);
+  assert.equal((await send(liquidacion,{...datos,action:'preview',sacCobrado:'si',sacPagado:'-1'})).status,422);
+  const formulario=fichaLiq.match(/<form [^>]*action="\/servicios\/liquidacion-final"[^>]*>(.*?)<\/form>/s)[1];
+  assert.match(formulario,/¿Ya cobraste el aguinaldo de este semestre\?<select name="sacCobrado" required><option value="">/);
+  assert.match(formulario,/data-show="sacCobrado:si"/);
+  assert.equal(formulario.match(/name="sacPagado"/g).length,1);
+  assert.doesNotMatch(formulario.match(/<details.*?<\/details>/s)[0],/name="sac(Cobrado|Pagado)"/);
+  for(const sacCobrado of ['', 'otro']) assert.equal((await send(liquidacion,{...datos,action:'preview',sacCobrado})).status,422);
+  const renuncia={...datos,motivo:'renuncia',ingreso:'2022-01-03',egreso:'2026-12-28',tomadas:'21',cobrado:'si',pagado:'1.124.516,13',action:'preview'};
+  for(const [egreso,pagado] of [['2026-12-28','1.124.516,13'],['2026-06-30','1.245.000,00'],['2026-12-31','1.245.000,00']]){
+    for(const sacPagado of ['','750.000']){
+      const resp=await send(liquidacion,{...renuncia,egreso,pagado,sacCobrado:'si',sacPagado});
+      assert.equal(resp.status,200);
+      const html=await resp.text();
+      assert.match(html,/dentro del margen/);
+      assert.doesNotMatch(html,/te faltarían cobrar/);
+      assert.match(html,/name="sacCobrado" value="si"/);
+    }
+  }
+  assert.match(await (await send(liquidacion,{...renuncia,sacPagado:'750.000'})).text(),/te faltarían cobrar unos \$\s?612\.000/);
   const sinCobrar=await send(liquidacion,{...datos,action:'preview'});
   assert.equal(sinCobrar.status,200);
   const vistaSinCobrar=await sinCobrar.text();
@@ -566,7 +584,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(vistaSinCobrar,/href="#guardar"/);
   assert.match(vistaSinCobrar,/id="guardar"/);
   assert.doesNotMatch(vistaCobrada,/href="#guardar"/);
-  const guardar={...datos,devengadoPrevio:'4.500.000',sacPagado:'155.000',action:'recibo',email:'guardar@example.test'};
+  const guardar={...datos,devengadoPrevio:'4.500.000',sacCobrado:'si',sacPagado:'155.000',action:'recibo',email:'guardar@example.test'};
   assert.equal((await send(liquidacion,guardar)).status,422);
   assert.equal((await send(liquidacion,{...guardar,recibo_ok:'si'})).status,200);
   const leads=new DatabaseSync(env.DB_PATH);
@@ -593,6 +611,28 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
     const panelCorreo=await (await get('/admin?periodo=7',admin)).text();
     assert.match(panelCorreo,/Comparaciones realizadas/);
     assert.equal(leads.prepare("SELECT count(*) n FROM events WHERE kind='recibo_comparado'").get().n,1);
+    // Formato de prueba del servidor (sin cifrar, únicamente en ambiente de test).
+    const {sacCobrado,...anterior}=renuncia;
+    for(const sacPagado of ['750.000','','ausente']){
+      const viejo={...anterior,cobrado:'no',pagado:'',origen:'ficha'};
+      delete viejo.action;
+      if(sacPagado!=='ausente') viejo.sacPagado=sacPagado;
+      leads.prepare('UPDATE recibo_leads SET data=? WHERE token=?').run(Buffer.from('0'+JSON.stringify(viejo)),token);
+      const retomar=await (await get('/retomar/'+token)).text();
+      const form=retomar.match(/<form [^>]*action="\/servicios\/liquidacion-final"[^>]*>(.*?)<\/form>/s)[1];
+      const enviar=Object.fromEntries([...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+      assert.equal(form.match(/name="sacPagado"/g).length,1);
+      Object.assign(enviar,{action:'preview',cobrado:'si',pagado:renuncia.pagado});
+      if(sacPagado==='750.000'){
+        assert.equal(enviar.sacCobrado,'si');
+        assert.equal(enviar.sacPagado,sacPagado);
+      }else{
+        assert.match(form,/<select name="sacCobrado" required>/);
+        assert.equal((await send(liquidacion,enviar)).status,422);
+        enviar.sacCobrado='si';
+      }
+      assert.match(await (await send(liquidacion,enviar)).text(),/dentro del margen/);
+    }
     leads.prepare('UPDATE recibo_leads SET created=? WHERE token=?').run(new Date(Date.now()-31*86400000).toISOString(),token);
     assert.equal((await get('/retomar/'+token)).status,410);
   } finally { leads.close(); }
@@ -627,4 +667,60 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   const base=new DatabaseSync(env.DB_PATH);
   try {assert.equal(base.prepare("SELECT count(*) n FROM users WHERE email LIKE '%@sin-correo.invalid'").get().n,0);}
   finally {base.close();}
+});
+
+test('Recordatorios: omite versiones anteriores antes del límite y mantiene el 409 en checkout',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {createHash}=await import('node:crypto');
+  const dir=await mkdtemp(join(tmpdir(),'cc-reminders-'));
+  const port=await availablePort();
+  const env={PATH:process.env.PATH,DB_PATH:join(dir,'test.sqlite'),PORT:String(port),
+    NODE_ENV:'test',PUBLIC_ORIGIN:'https://localhost:'+port,MP_ACCESS_TOKEN:'fixture',
+    MP_WEBHOOK_SECRET:'fixture',MP_COLLECTOR_ID:'42',DATA_KEY:'a'.repeat(64),
+    RELEASE_FILE:join(dir,'release.json'),RESEND_KEY:'fixture',MAIL_FROM:'test@example.test'};
+  await writeFile(env.RELEASE_FILE,JSON.stringify({products:{'liquidacion-final':{cents:490000}}}));
+  const mock=join(dir,'resend.mjs');
+  await writeFile(mock,`globalThis.fetch=async (url,opts)=>{
+    if(url!=='https://api.resend.com/emails') throw Error('Proveedor inesperado');
+    console.log('correo',opts.headers['Idempotency-Key']);
+    return Response.json({id:'fixture'});
+  };`);
+  const app=spawn(process.execPath,['--import','./fixtures/provider.mjs','server.js'],{env});
+  t.after(async()=>{
+    if(app.exitCode===null){const exit=once(app,'exit');app.kill();await exit;}
+    await rm(dir,{recursive:true,force:true});
+  });
+  await Promise.race([once(app.stdout,'data'),once(app,'exit').then(()=>assert.fail('No arrancó el servidor'))]);
+  const db=new DatabaseSync(env.DB_PATH);
+  try{
+    db.prepare("INSERT INTO users VALUES ('persona','persona@example.test','')").run();
+    const insert=db.prepare(`INSERT INTO orders(id,user_id,slug,version,cents,state,result,created,policy,mode,access_digest,access_sealed)
+      VALUES (?,'persona','liquidacion-final',?,490000,'pending','x',?,'local-v1','test',?,?)`);
+    const actual=getService('liquidacion-final').version;
+    const clave=i=>String(i).padStart(64,'0');
+    for(let i=0;i<=20;i++){
+      const secret=clave(i);
+      insert.run('pedido-'+i,i===20?actual:'1.3.0',new Date(Date.now()-7200000+i*1000).toISOString(),
+        createHash('sha256').update(secret).digest('hex'),Buffer.from('0'+secret));
+    }
+    const lanzar=async()=>{
+      const cli=spawn(process.execPath,['--import',mock,'server.js','recordatorios'],{env});
+      let texto='';
+      cli.stdout.on('data',c=>{texto+=c;});
+      assert.equal((await once(cli,'close'))[0],0);
+      return texto.match(/^correo .+$/gm)||[];
+    };
+    assert.deepEqual(await lanzar(),['correo remind-pedido-20']);
+    assert.deepEqual(await lanzar(),[]);
+    assert.equal(db.prepare('SELECT count(*) n FROM pending_reminders').get().n,1);
+    const pagar=i=>fetch('http://127.0.0.1:'+port+'/p/'+clave(i)+'/checkout',{
+      method:'POST',headers:{Origin:env.PUBLIC_ORIGIN},body:new URLSearchParams(),redirect:'manual'});
+    const enlace=async i=>(await fetch('http://127.0.0.1:'+port+'/p/'+clave(i))).text();
+    const viejo=await enlace(0);
+    assert.match(viejo,/versión anterior/);
+    assert.doesNotMatch(viejo,/Pagar con Mercado Pago/);
+    assert.match(await enlace(20),/Pagar con Mercado Pago/);
+    assert.equal((await pagar(0)).status,409);
+    assert.equal((await pagar(20)).status,303);
+  }finally{db.close();}
 });

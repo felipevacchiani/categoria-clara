@@ -67,7 +67,7 @@ const entries = [
  monotributoFields(number),
  evaluateMonotributo,'Revisión de un contador matriculado sobre la tabla vigente y los parámetros de cada caso.',true,'1.1.0'],
 ['liquidacion-final','Liquidación Final',1,'Calculá todo lo que te tienen que pagar si te despidieron o renunciaste, y verificá si lo que cobraste está bien.',
- liquidacionFields(number),evaluateLiquidacion,'Revisión de un abogado laboralista para casos con variables, convenio o reclamo judicial.',true,'1.3.0'],
+ liquidacionFields(number),evaluateLiquidacion,'Revisión de un abogado laboralista para casos con variables, convenio o reclamo judicial.',true,'1.3.1'],
 ['aguinaldo','Calculadora de Aguinaldo',1,'Calculá tu aguinaldo neto y bruto, completo o proporcional.',
  aguinaldoFields(number),evaluateAguinaldo,'Herramienta gratuita.',false,'1.0.0'],
 ['importafacil','ImportaFácil',2,'Armá un presupuesto con el tipo de cambio y los cargos cotizados.',

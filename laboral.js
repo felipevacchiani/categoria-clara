@@ -88,9 +88,12 @@ export const liquidacionFields = num => [
     ['sueldoActual','Sueldo fijo bruto vigente al egreso','Por mes completo, si difiere del mejor sueldo.'],
     ['devengadoMes','Bruto remunerativo por los días del mes de egreso','Total real del período trabajado, con variables, sin SAC ni indemnizaciones. Reemplaza la estimación por días.'],
     ['devengadoPrevio','Brutos remunerativos anteriores del mismo semestre','Sumá los recibos desde enero o julio hasta el mes anterior al egreso. Incluí variables y excluí SAC e indemnizaciones. Si lo dejás vacío estimamos con el sueldo mensual.'],
-    ['sacPagado','Aguinaldo bruto ya cobrado de ese semestre','Incluí anticipos del mismo semestre. No ingreses el neto.'],
     ['promVacaciones','Promedio de variables para vacaciones','Si elegís el promedio del año en vez del semestral, ingresalo acá. Solo si cobrás adicionales.']
   ].map(([key,label,hint])=>({...num(key,label),unit:'pesos',hint,optional:true,advanced:true})),
+  { ...choice('sacCobrado', '¿Ya cobraste el aguinaldo de este semestre?', {no:{label:'No'},si:{label:'Sí'}}),
+    hint: 'Contá solo el aguinaldo o anticipos del semestre del egreso (enero a junio o julio a diciembre) que cobraste antes de la liquidación final. Excluí el proporcional incluido en esa liquidación.' },
+  { ...num('sacPagado', 'Aguinaldo bruto ya cobrado (opcional)'), unit:'pesos', show:'sacCobrado:si', optional:true,
+    hint:'Si fue un anticipo, ingresá el importe bruto. Si lo dejás vacío, lo tomamos como cobrado completo y puede haber un ajuste.' },
   choice('cobrado', '¿Ya te pagaron la liquidación final?', COBRADO),
   { ...num('pagado', 'Total que te pagaron, en mano'), unit: 'pesos', show: 'cobrado:si', hint: 'El neto que cobraste por la liquidación final (el "total a cobrar" del recibo).' }
 ];
@@ -135,11 +138,12 @@ export function detalleLiquidacion(x) {
   const hayPrevios = inicio < Date.UTC(y,m,1);
   if (!hayPrevios && x.devengadoPrevio > 0) fail('No hay meses anteriores trabajados en este semestre. Revisá el acumulado.');
   const devengado = r2((x.devengadoPrevio ?? anteriores) + haberes);
-  const anticipo = x.sacPagado ?? 0;
   const sac = r2(devengado / 12);
+  const completo = x.sacCobrado === 'si' && x.sacPagado == null;
+  const anticipo = x.sacCobrado === 'no' ? 0 : completo ? sac : x.sacPagado ?? 0;
   const estimado = (hayPrevios && x.devengadoPrevio == null) || x.devengadoMes == null;
   items.push(['Aguinaldo (SAC) proporcional', Math.max(0,r2(sac-anticipo)), true,
-    `art. 123 LCT, ${sem.nombre}, remuneraciones ${estimado?'estimadas':'informadas'} ${money(devengado)} / 12${anticipo?' menos SAC bruto cobrado '+money(anticipo):''}`]);
+    `art. 123 LCT, ${sem.nombre}, remuneraciones ${estimado?'estimadas':'informadas'} ${money(devengado)} / 12${completo?' (se tomó como cobrado completo sin importe informado, puede haber un ajuste)':anticipo?' menos SAC bruto cobrado '+money(anticipo):''}`]);
 
   // 3. Vacaciones no gozadas proporcionales (arts. 150, 155 y 156 LCT) y su SAC.
   const anual = diasVacaciones(x.ingreso, y);
@@ -173,8 +177,11 @@ export function detalleLiquidacion(x) {
       if (x.topeMonto < B) { base = Math.max(x.topeMonto, B * 0.67); topeAplicado = true; }
     } else if (B > UMBRAL_TOPE()) revisarTope = true;
     const anios = Math.max(1, ant.anios + (ant.superaTres ? 1 : 0));
-    const indem = r2(base * anios);
-    items.push(['Indemnización por antigüedad (art. 245)', indem, false, `${anios} ${anios > 1 ? 'períodos' : 'período'} (años completos más fracción mayor de 3 meses) x ${money(base)}${topeAplicado ? ' (base con tope de convenio, nunca menos del 67% de tu sueldo)' : ''}`]);
+    // Ley 25.877 art. 5: mínimo sobre el primer párrafo, antes del tope.
+    // Ley 27.802 art. 51: desde el 6/3/2026 rige la base del artículo completo.
+    const calculado = r2(base * anios);
+    const indem = reforma ? calculado : Math.max(calculado, r2(B));
+    items.push(['Indemnización por antigüedad (art. 245)', indem, false, `${anios} ${anios > 1 ? 'períodos' : 'período'} (años completos más fracción mayor de 3 meses) x ${money(base)}${topeAplicado ? ' (base con tope de convenio, nunca menos del 67% de tu sueldo)' : ''}${indem > calculado ? ', elevado al mínimo de un sueldo sin tope (Ley 25.877, art. 5)' : ''}`]);
   }
 
   const total = r2(items.reduce((s, i) => s + i[1], 0));

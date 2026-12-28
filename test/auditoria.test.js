@@ -180,6 +180,8 @@ test('SAC cobrado antes de la liquidación: sin faltante ni doble cómputo al ci
       if(sacPagado==null) assert.match(d.lines.join(' '),/cobrado completo.*puede haber un ajuste/);
       else assert.doesNotMatch(d.lines.join(' '),/cobrado completo/);
     }
+    assert.throws(()=>egreso({...datos,sacCobrado:'si',sacPagado:0}),/ingresá el importe bruto o dejalo vacío/);
+    assert.equal(egreso({...datos,sacCobrado:'no',sacPagado:0}).neto,sinDescontar);
     const no=egreso({...datos,sacCobrado:'no',sacPagado:750000});
     assert.equal(no.neto,sinDescontar);
     assert.equal(no.estado,'a_favor');

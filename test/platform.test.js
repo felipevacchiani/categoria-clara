@@ -515,6 +515,13 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
       assert.match(html,/name="sacCobrado" value="si"/);
     }
   }
+  for(const sacPagado of ['0','0,00']){
+    const resp=await send(liquidacion,{...renuncia,sacCobrado:'si',sacPagado});
+    assert.equal(resp.status,422);
+    const html=await resp.text();
+    assert.match(html,/ingresá el importe bruto o dejalo vacío/);
+    assert.doesNotMatch(html,/te faltarían cobrar/);
+  }
   assert.match(await (await send(liquidacion,{...renuncia,sacPagado:'750.000'})).text(),/te faltarían cobrar unos \$\s?612\.000/);
   const sinCobrar=await send(liquidacion,{...datos,action:'preview'});
   assert.equal(sinCobrar.status,200);
@@ -613,8 +620,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
     assert.equal(leads.prepare("SELECT count(*) n FROM events WHERE kind='recibo_comparado'").get().n,1);
     // Formato de prueba del servidor (sin cifrar, únicamente en ambiente de test).
     const {sacCobrado,...anterior}=renuncia;
-    for(const sacPagado of ['750.000','','ausente']){
-      const viejo={...anterior,cobrado:'no',pagado:'',origen:'ficha'};
+    for(const [sacPagado,respuesta] of [['750.000'],[''],['ausente'],['0'],['0','si']]){
+      const viejo={...anterior,cobrado:'no',pagado:'',origen:'ficha',...(respuesta&&{sacCobrado:respuesta})};
       delete viejo.action;
       if(sacPagado!=='ausente') viejo.sacPagado=sacPagado;
       leads.prepare('UPDATE recibo_leads SET data=? WHERE token=?').run(Buffer.from('0'+JSON.stringify(viejo)),token);

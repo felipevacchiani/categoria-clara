@@ -139,6 +139,8 @@ export function detalleLiquidacion(x) {
   if (!hayPrevios && x.devengadoPrevio > 0) fail('No hay meses anteriores trabajados en este semestre. Revisá el acumulado.');
   const devengado = r2((x.devengadoPrevio ?? anteriores) + haberes);
   const sac = r2(devengado / 12);
+  // Un 0 contradice el Sí: tomarlo como SAC impago mostraría un faltante que no existe.
+  if (x.sacCobrado === 'si' && x.sacPagado === 0) fail('Si ya cobraste el aguinaldo, ingresá el importe bruto o dejalo vacío. Si no lo cobraste, elegí «No».');
   const completo = x.sacCobrado === 'si' && x.sacPagado == null;
   const anticipo = x.sacCobrado === 'no' ? 0 : completo ? sac : x.sacPagado ?? 0;
   const estimado = (hayPrevios && x.devengadoPrevio == null) || x.devengadoMes == null;

@@ -6,14 +6,13 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 ## En producción
 
 - Visibles: MonotributoCheck, Liquidación final, Aguinaldo, Ganancias Claro, Mi facturación.
-- Liquidación Final 1.3.0 publicada y habilitada (PR #10, d40352c). Pago en un clic, comparación desde el correo y panel de revisión histórica.
+- Liquidación Final 1.3.1 publicada y a la venta (PR #11, 67a300a): SAC ya cobrado, mínimo histórico del art. 245 y recordatorios por versión. Pago en un clic, comparación desde el correo y panel de revisión histórica.
 - Campañas de Google Ads y Meta Ads activas desde el 24/11/2026.
 
 ## En curso
 
-- Liquidación Final 1.3.1 en codex/liquidacion-1.3.1, pendiente de aprobación de Felipe y publicación. SAC cobrado, mínimo histórico del art. 245 y recordatorios por versión.
-- Preparar una copia de respaldo de release.json. Felipe debe actualizar version, approval y approvedBy solo para liquidacion-final justo antes de integrar, conservando el precio. No reutilizar la aprobación anterior.
-- El proceso en ejecución mantiene la configuración en memoria. Evitar reinicios entre la aprobación y la actualización automática. Comprobar formulario, precio y versión al terminar. Si sigue corriendo el código anterior por un fallo, restaurar la configuración anterior antes de reiniciar.
+- Aguinaldo cobrado en 0 (rama claude/sac-cobrado-cero): el formulario no acepta 0 como aguinaldo cobrado. Solo valida el dato, no cambia fórmulas: sigue en 1.3.1 y no requiere reaprobación.
+- Al subir de versión un servicio: respaldar release.json, aprobar la versión nueva justo antes de integrar y no reiniciar en el medio. El proceso mantiene la configuración en memoria. Si queda corriendo el código anterior, restaurar la configuración anterior.
 - Los 11 informes anteriores revisados requieren recibos y anticipos para validar el SAC.
 
 - Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).

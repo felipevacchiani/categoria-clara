@@ -449,7 +449,10 @@ No querés más correos: ${origin}/baja/${token}`;
 // no permite distinguir un SAC impago de uno ya abonado.
 function datosRecibo(lead){
   const v=JSON.parse(unseal(lead.data).toString());
-  if(!v.sacCobrado && String(v.sacPagado??'').trim()) v.sacCobrado='si';
+  const importe=String(v.sacPagado??'').trim();
+  // Un 0 guardado tampoco lo aclara: se vuelve a preguntar.
+  if(v.sacCobrado!=='no' && importe && amount(importe)===0){ delete v.sacCobrado; delete v.sacPagado; }
+  else if(!v.sacCobrado && importe) v.sacCobrado='si';
   return v;
 }
 async function reciboFollowups(now=Date.now()){

@@ -6,14 +6,15 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 ## En producción
 
 - Visibles: MonotributoCheck, Liquidación final, Aguinaldo, Ganancias Claro, Mi facturación.
-- Último cambio: pago en un clic en Liquidación final (sin correo ni casilla; el correo sale del pagador de Mercado Pago o se carga opcional en /p/…).
+- Liquidación Final 1.3.0 publicada y habilitada (PR #10, d40352c). Pago en un clic, comparación desde el correo y panel de revisión histórica.
 - Campañas de Google Ads y Meta Ads activas desde el 24/11/2026.
 
 ## En curso
 
-- PR #9 publicado. Comparación desde el correo, métricas de retorno y baja de la conversión por visita.
-- Rama codex/correcciones-liquidacion, motor 1.3.0 pendiente. Coordinar aprobación y versión del producto en release.json con el despliegue. No reutilizar la aprobación 1.2.0.
-- Tras publicar, revisar /admin/revision-liquidaciones. Las señales requieren validación con recibos originales.
+- Liquidación Final 1.3.1 en codex/liquidacion-1.3.1, pendiente de aprobación de Felipe y publicación. SAC cobrado, mínimo histórico del art. 245 y recordatorios por versión.
+- Preparar una copia de respaldo de release.json. Felipe debe actualizar version, approval y approvedBy solo para liquidacion-final justo antes de integrar, conservando el precio. No reutilizar la aprobación anterior.
+- El proceso en ejecución mantiene la configuración en memoria. Evitar reinicios entre la aprobación y la actualización automática. Comprobar formulario, precio y versión al terminar. Si sigue corriendo el código anterior por un fallo, restaurar la configuración anterior antes de reiniciar.
+- Los 11 informes anteriores revisados requieren recibos y anticipos para validar el SAC.
 
 - Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).
 - Google Ads Liquidación bajado a $1.000/día el 20/12 (regla del 19/12).

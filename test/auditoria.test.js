@@ -160,3 +160,40 @@ test('Revisión histórica identifica señales sin cambiar el informe',async()=>
   assert.deepEqual(revisarInformeAnterior(['Caso: renuncia. Ingreso 11/04/2026, egreso 15/04/2026.']),['Alta y egreso en el mismo mes']);
   assert.deepEqual(revisarInformeAnterior([]),['Sin fechas verificables']);
 });
+
+test('SAC cobrado antes de la liquidación: sin faltante ni doble cómputo al cierre de ambos semestres',()=>{
+  for(const [fecha,pagado,sinDescontar] of [
+    ['2026-12-28',1124516.13,1736975.81],
+    ['2026-06-30',1245000,1867500],
+    ['2026-12-31',1245000,1867500]
+  ]){
+    const datos={motivo:'renuncia',ingreso:'2022-01-03',egreso:fecha,sueldo:1500000,
+      variable:'no',tomadas:21,cobrado:'si',pagado};
+    for(const sacPagado of [750000,null,undefined]){
+      const d=egreso({...datos,sacCobrado:'si',sacPagado});
+      assert.equal(d.neto,pagado);
+      assert.equal(d.estado,'ok');
+      assert.equal(d.rubros.find(([k])=>k.startsWith('Aguinaldo'))[1],0);
+      const vista=liquidacionTeaser(d.lines);
+      assert.equal(vista.total.falta,'');
+      assert.doesNotMatch(vista.headline,/te faltarían cobrar/);
+      if(sacPagado==null) assert.match(d.lines.join(' '),/cobrado completo.*puede haber un ajuste/);
+      else assert.doesNotMatch(d.lines.join(' '),/cobrado completo/);
+    }
+    const no=egreso({...datos,sacCobrado:'no',sacPagado:750000});
+    assert.equal(no.neto,sinDescontar);
+    assert.equal(no.estado,'a_favor');
+    assert.equal(egreso({...datos,sacCobrado:'si',sacPagado:250000}).neto,sinDescontar-207500);
+  }
+});
+
+test('Art. 245: mínimo sin tope hasta el 5/3/2026 y con la base del artículo desde el 6/3',()=>{
+  const importe=(ingreso,egreso,tope='si')=>rubro({ingreso,egreso,tope,topeMonto:700000},'Indemnización por antigüedad');
+  assert.equal(importe('2025-05-01','2026-02-15'),1500000);
+  assert.equal(importe('2025-07-01','2026-04-15'),1005000);
+  assert.equal(importe('2025-05-01','2026-03-05'),1500000);
+  assert.equal(importe('2025-05-01','2026-03-06'),1005000);
+  assert.equal(importe('2024-01-01','2026-02-15'),2010000);
+  assert.equal(importe('2025-05-01','2026-02-15','no'),1500000);
+  assert.equal(importe('2025-07-01','2026-04-15','no'),1500000);
+});

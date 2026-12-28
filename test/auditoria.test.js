@@ -1,7 +1,7 @@
 // Regresiones de la auditoría del 25/11/2026: bordes legales y cálculos corregidos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateLiquidacion, liquidacionTeaser } from '../laboral.js';
+import { detalleLiquidacion, evaluateLiquidacion, liquidacionTeaser } from '../laboral.js';
 import { evaluateGanancias, TABLA } from '../ganancias.js';
 import { evaluateCredito, tasaMensual } from '../credito.js';
 import { evaluateAlquiler } from '../alquiler.js';
@@ -63,13 +63,14 @@ test('Liquidación: adicionales variables y comparación con lo cobrado', () => 
   // Habituales: entran en la base del art. 245 (8 períodos x 1.800.000).
   const h = liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 300000 });
   assert.match(h, /art\. 245\): \$\s14\.400\.000,00/);
-  // Mejor mes con adicionales por encima del promedio: la base del art. 245 usa el mejor mes (8 x 2.000.000); el preaviso sigue con el promedio.
+  // Un pico de comisiones no es un promedio. Los enlaces antiguos no traían el anual.
   const hm = liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 500000 });
-  assert.match(hm, /art\. 245\): \$\s16\.000\.000,00/);
-  assert.match(hm, /preaviso: \$\s3\.600\.000,00/);
-  // Nunca por debajo de sueldo + promedio.
-  assert.match(liq({ ...base, variable: 'habitual', promVariable: 300000, mejorVariable: 100000 }), /art\. 245\): \$\s14\.400\.000,00/);
-  assert.throws(() => liq({ ...base, variable: 'habitual', promVariable: 300000 }), /mejor mes/);
+  assert.match(hm, /art\. 245\): \$\s14\.400\.000,00/);
+  assert.match(hm, /Falta el promedio anual/);
+  const anual = liq({...base, variable:'habitual', promVariable:300000, promAnual:500000});
+  assert.match(anual, /art\. 245\): \$\s16\.000\.000,00/);
+  assert.match(anual, /preaviso: \$\s3\.600\.000,00/);
+  assert.match(liq({...base, variable:'habitual', promVariable:300000, promAnual:100000}), /art\. 245\): \$\s14\.400\.000,00/);
   assert.match(h, /preaviso: \$\s3\.600\.000,00/);
   // Ocasionales: suman al preaviso pero no a la base del art. 245 (8 x 1.500.000).
   const o = liq({ ...base, variable: 'ocasional', promOcasional: 300000 });
@@ -101,4 +102,61 @@ test('Liquidación: la habitualidad de los adicionales sigue el umbral de 6 de 1
   assert.match(variable.options.find(o => o.value === 'habitual').label, /6 o más de los últimos 12 meses/);
   assert.match(variable.options.find(o => o.value === 'ocasional').label, /menos de 6 de los últimos 12 meses/);
   assert.match(variable.hint, /art\. 245/);
+});
+
+const egreso = cambios => detalleLiquidacion({
+  motivo:'sin_causa', ingreso:'2024-01-01', egreso:'2026-04-15', sueldo:1500000,
+  variable:'no', tomadas:0, preaviso:'no', tope:'no', cobrado:'no', ...cambios
+});
+const rubro = (datos,nombre) => egreso(datos).rubros.find(([k])=>k.startsWith(nombre))?.[1];
+
+test('Art. 245 con días residuales, límites de mes, tope y variables',()=>{
+  const indemnizacion = x=>rubro(x,'Indemnización por antigüedad');
+  assert.equal(indemnizacion({egreso:'2026-03-31'}),3000000);
+  assert.equal(indemnizacion({egreso:'2026-04-01'}),4500000);
+  assert.equal(indemnizacion({}),4500000);
+  assert.equal(indemnizacion({ingreso:'2024-01-31',egreso:'2026-04-30'}),4500000);
+  assert.equal(indemnizacion({ingreso:'2025-07-01',tope:'si',topeMonto:700000}),1005000);
+  assert.equal(indemnizacion({variable:'habitual',promVariable:200000,promAnual:200000,mejorVariable:500000}),5100000);
+  assert.equal(indemnizacion({variable:'habitual',promVariable:0,promAnual:200000}),5100000);
+  assert.equal(indemnizacion({variable:'habitual',promVariable:200000,promAnual:300000,tope:'si',topeMonto:500000}),3618000);
+});
+
+test('Haberes desde el alta y SAC del art. 123, con y sin datos reales',()=>{
+  const alta={motivo:'renuncia',ingreso:'2026-04-11'};
+  assert.equal(rubro(alta,'Días trabajados'),250000);
+  assert.equal(rubro(alta,'Aguinaldo'),20833.33);
+  assert.equal(rubro({...alta,ingreso:'2026-04-15'},'Días trabajados'),50000);
+  assert.equal(rubro({...alta,ingreso:'2024-02-29',egreso:'2024-02-29',sueldo:290000},'Días trabajados'),10000);
+  assert.equal(rubro({},'Aguinaldo'),437500); // 3 meses completos y medio abril / 12
+  assert.equal(rubro({ingreso:'2026-03-16',sueldo:310000},'Aguinaldo'),26250); // 160000 + 155000
+  assert.equal(rubro({egreso:'2026-07-31'},'Aguinaldo'),125000);
+  assert.equal(rubro({egreso:'2026-12-31',sacPagado:750000},'Aguinaldo'),0);
+  assert.equal(rubro({sueldoActual:1200000},'Días trabajados'),600000);
+  assert.equal(rubro({devengadoPrevio:3600000,devengadoMes:720000,sacPagado:100000},'Aguinaldo'),260000);
+  assert.equal(rubro({devengadoPrevio:0,devengadoMes:0},'Aguinaldo'),0);
+  assert.match(egreso({sacPagado:800000}).lines.join(' '),/No se descontó/);
+  assert.throws(()=>egreso({...alta,devengadoPrevio:500}),/meses anteriores/);
+  assert.throws(()=>egreso({sueldoActual:1700000}),/sueldo fijo/);
+});
+
+test('Control independiente del neto, certificado y comparador',()=>{
+  const d=egreso({});
+  // Días, SAC, vacaciones y su doceavo, preaviso y SAC, integración y SAC, antigüedad.
+  const bruto=750000+437500+241800+20150+1500000+125000+750000+62500+4500000;
+  assert.equal(d.neto,bruto-201875);
+  assert.equal(egreso({cobrado:'si',pagado:d.neto}).estado,'ok');
+  assert.match(d.lines.join(' '),/45 días hábiles/);
+  assert.match(d.lines.join(' '),/criterio discutido/i);
+  assert.equal(rubro({variable:'habitual',promVariable:200000,promVacaciones:250000},'Vacaciones'),282100);
+});
+
+test('Revisión histórica identifica señales sin cambiar el informe',async()=>{
+  const {revisarInformeAnterior}=await import('../laboral.js');
+  const lines=Object.freeze(['Caso: despido. Ingreso 01/01/2024, egreso 15/04/2026.',
+    '- Indemnización por antigüedad (art. 245): $ 3.000.000,00.',
+    '- Adicionales: se tomó tu mejor mes']);
+  assert.deepEqual(revisarInformeAnterior(lines),['Fracción de antigüedad','Promedios de variables']);
+  assert.deepEqual(revisarInformeAnterior(['Caso: renuncia. Ingreso 11/04/2026, egreso 15/04/2026.']),['Alta y egreso en el mismo mes']);
+  assert.deepEqual(revisarInformeAnterior([]),['Sin fechas verificables']);
 });

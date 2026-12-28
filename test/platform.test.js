@@ -126,6 +126,11 @@ test('Liquidación final y aguinaldo: reforma 2026, tope del 67%, período de pr
   const liq=getService('liquidacion-final');
   const base={motivo:'sin_causa',ingreso:'2019-03-10',egreso:'2026-11-20',sueldo:'1.500.000',variable:'no',tomadas:'5',preaviso:'no',tope:'no',cobrado:'no'};
   const all=v=>evaluate(liq,{...base,...v}).lines.join('\n');
+  assert.equal(liq.version,'1.3.0');
+  const variables={variable:'habitual',promVariable:'200.000',promAnual:'300.000',mejorVariable:'500.000'};
+  assert.match(all(variables),/art\. 245\): \$\s14\.400\.000,00/);
+  assert.match(all({...variables,promAnual:''}),/Falta el promedio anual/);
+  assert.match(all({devengadoMes:'600.000',devengadoPrevio:'3.000.000',sacPagado:'50.000'}),/proporcional: \$\s250\.000,00/);
   // Tope de convenio: la base no baja del 67% del sueldo (1.005.000 x 8 = 8.040.000).
   assert.match(all({tope:'si',topeMonto:'500.000'}),/art\. 245\): \$\s8\.040\.000,00/);
   assert.match(all({tope:'si',topeMonto:'1.200.000'}),/art\. 245\): \$\s9\.600\.000,00/);
@@ -487,6 +492,12 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
 
   const liquidacion='/servicios/liquidacion-final';
   const datos=formValues['liquidacion-final'];
+  assert.equal((await get('/admin/revision-liquidaciones')).status,403);
+  assert.equal((await get('/admin/revision-liquidaciones',admin)).status,200);
+  const fichaLiq=await (await get(liquidacion)).text();
+  assert.match(fichaLiq,/name="promAnual"[^>]*data-optional/);
+  assert.match(fichaLiq,/name="sacPagado"[^>]*data-optional/);
+  assert.equal((await send(liquidacion,{...datos,action:'preview',sacPagado:'-1'})).status,422);
   const sinCobrar=await send(liquidacion,{...datos,action:'preview'});
   assert.equal(sinCobrar.status,200);
   const vistaSinCobrar=await sinCobrar.text();
@@ -555,7 +566,7 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
   assert.match(vistaSinCobrar,/href="#guardar"/);
   assert.match(vistaSinCobrar,/id="guardar"/);
   assert.doesNotMatch(vistaCobrada,/href="#guardar"/);
-  const guardar={...datos,action:'recibo',email:'guardar@example.test'};
+  const guardar={...datos,devengadoPrevio:'4.500.000',sacPagado:'155.000',action:'recibo',email:'guardar@example.test'};
   assert.equal((await send(liquidacion,guardar)).status,422);
   assert.equal((await send(liquidacion,{...guardar,recibo_ok:'si'})).status,200);
   const leads=new DatabaseSync(env.DB_PATH);
@@ -570,6 +581,8 @@ test('Integración HTTP: sitio de Monotributo, compra sin cuenta, PDF por enlace
     for(const [,html] of forms){
       assert.equal((html.match(/name="cobrado"/g)||[]).length,1);
       const fields=Object.fromEntries([...html.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+      assert.equal(fields.sacPagado,'155.000');
+      assert.equal(fields.devengadoPrevio,'4.500.000');
       if(fields.cobrado==='si'){
         assert.equal((html.match(/name="pagado"/g)||[]).length,1);
         fields.pagado='100.000';

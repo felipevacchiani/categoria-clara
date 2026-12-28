@@ -67,7 +67,7 @@ const entries = [
  monotributoFields(number),
  evaluateMonotributo,'Revisión de un contador matriculado sobre la tabla vigente y los parámetros de cada caso.',true,'1.1.0'],
 ['liquidacion-final','Liquidación Final',1,'Calculá todo lo que te tienen que pagar si te despidieron o renunciaste, y verificá si lo que cobraste está bien.',
- liquidacionFields(number),evaluateLiquidacion,'Revisión de un abogado laboralista para casos con variables, convenio o reclamo judicial.',true,'1.2.0'],
+ liquidacionFields(number),evaluateLiquidacion,'Revisión de un abogado laboralista para casos con variables, convenio o reclamo judicial.',true,'1.3.0'],
 ['aguinaldo','Calculadora de Aguinaldo',1,'Calculá tu aguinaldo neto y bruto, completo o proporcional.',
  aguinaldoFields(number),evaluateAguinaldo,'Herramienta gratuita.',false,'1.0.0'],
 ['importafacil','ImportaFácil',2,'Armá un presupuesto con el tipo de cambio y los cargos cotizados.',
@@ -110,9 +110,10 @@ const entries = [
 export const services = entries.map(([slug,name,g,description,fields,engine,blocker,sellable=false,version='1.0.0']) => ({slug,name,category:group[g],description,fields,engine,blocker,sellable,version}));
 export const getService = slug => services.find(service => service.slug===slug);
 export function evaluate(service, values) {
-  const input = Object.fromEntries(service.fields.map(({key,type,label,options,show})=>{
+  const input = Object.fromEntries(service.fields.map(({key,type,label,options,show,optional})=>{
     if(show){const [k,v]=show.split(':'); if(values[k]?.trim()!==v) return [key,type==='number'?0:''];}
     const value=values[key]?.trim();
+    if(optional&&!value) return [key,null];
     check(value&&value.length<=(type==='textarea'?2400:120),`Completá el campo «${label}» dentro del límite indicado.`);
     if(type==='select') check(options.some(o=>o.value===value),`Elegí una opción válida en «${label}».`);
     if(type==='number') return [key,amount(value)/100];

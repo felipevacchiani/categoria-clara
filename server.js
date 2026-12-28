@@ -1,6 +1,6 @@
 import {TABLE as MONO_TABLE,RECATEGORIZACION} from './monotributo.js';
 import {control, portada, encuesta, panelControl, comparador, planes, senal, variante} from './control.js';
-import {NORMAS,detalleLiquidacion} from './laboral.js';
+import {NORMAS,detalleLiquidacion,revisarInformeAnterior} from './laboral.js';
 import * as arca from './arca.js';
 import {createServer} from 'node:http';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -427,9 +427,9 @@ const reciboMail1=(lines,token)=>`Hola. Esta es la lista de lo que tiene que fig
 ${conceptosDe(lines).map(c=>'- '+c).join('\n')}
 
 Cuando te den el recibo, revisá:
-- Que esté cada uno de esos conceptos. Los que más se olvidan son las vacaciones no gozadas y el aguinaldo sobre vacaciones, preaviso e integración.
+- Que esté cada uno de esos conceptos. El SAC sobre vacaciones no gozadas es un criterio discutido. Verificá su aplicación en tu caso.
 - Que te paguen dentro de los 4 días hábiles desde el egreso.
-- Que te entreguen el certificado de trabajo dentro de los 30 días.
+- Que te entreguen los certificados de trabajo dentro de los 45 días hábiles para egresos desde el 6/3/2026 (art. 80 LCT).
 
 Guardamos tu cálculo por 30 días. Cuando cobres, ingresá solo el importe recibido y comparalo gratis con la estimación. El detalle por concepto y el comparador por rubro cuestan ${ars(price(getService('liquidacion-final')))} en un único pago. El enlace es privado, no lo compartas:
 ${origin}/retomar/${token}
@@ -654,7 +654,7 @@ const faqHtml=info=>`<section class="block"><h2>Preguntas frecuentes</h2><div cl
 const mock=(s,info)=>`<div class="mock" aria-hidden="true"><div class="mock-band"><span>Categoría Clara</span><strong>${esc(s.name)}</strong></div><div class="mock-body">${info.mock.map(label=>`<b>${esc(label)}</b><i></i><i class="short"></i>`).join('')}</div></div>`;
 // Página de ejemplo del informe de liquidación (caso ficticio, importes verificados: 7 x 1.500.000 / 25 = 420.000; SAC = 1/12).
 const muestraLiquidacion=()=>`<div class="sheet" role="img" aria-label="Ejemplo de una página del informe, con un caso ficticio"><div class="sheet-band"><span>Categoría Clara · Informe de liquidación final</span><em>Ejemplo · caso ficticio</em></div><div class="sheet-body"><p class="sheet-case">Renuncia · sueldo bruto $ 1.500.000 · 7 días de vacaciones pendientes</p><h4>Vacaciones no gozadas</h4><p class="sheet-amount">$ 420.000,00</p><p class="sheet-formula">7 días × ($ 1.500.000 ÷ 25) = $ 420.000,00</p><p class="sheet-law">Base legal: arts. 150, 155 y 156 de la Ley de Contrato de Trabajo. No lleva descuentos.</p><table class="sheet-table"><thead><tr><th>Concepto</th><th>Informe</th><th>Tu recibo</th></tr></thead><tbody><tr><td>Vacaciones no gozadas</td><td>$ 420.000,00</td><td class="blank"></td></tr><tr><td>Aguinaldo s/ vacaciones</td><td>$ 35.000,00</td><td class="blank"></td></tr></tbody></table></div></div>`;
-const alcanceLiquidacion=(sourceName,sourceUrl)=>`<section class="panel scope"><h2>Alcance del cálculo</h2><ul class="checks"><li>Incluye días trabajados, aguinaldo proporcional, vacaciones no gozadas, preaviso, integración del mes e indemnización por antigüedad (art. 245), con horas extra, comisiones y premios por su promedio.</li><li>Normativa: Ley de Contrato de Trabajo 20.744 con los cambios de la Ley 27.802, vigente desde el 6/3/2026.</li><li>Tope del convenio: si tu sueldo supera 1,5 veces el RIPTE (${esc(NORMAS.ripte.periodo)}), te avisamos para que lo revises.</li><li>No incluye adicionales propios de tu convenio, multas ni reclamos judiciales, y no reemplaza la consulta con un abogado laboralista.</li></ul><p class="small muted">Fuente: <a href="${esc(sourceUrl)}">${esc(sourceName)}</a></p></section>`;
+const alcanceLiquidacion=(sourceName,sourceUrl)=>`<section class="panel scope"><h2>Alcance del cálculo</h2><ul class="checks"><li>Incluye días trabajados, aguinaldo proporcional, vacaciones no gozadas, preaviso, integración del mes e indemnización por antigüedad (art. 245), con horas extra, comisiones y premios por su promedio.</li><li>Para el SAC al egreso se aplica el art. 123. Si no informás los recibos, se estiman las remuneraciones y se asume que no hubo anticipos. El SAC sobre vacaciones no gozadas se incluye como criterio discutido.</li><li>Normativa: Ley de Contrato de Trabajo 20.744 con los cambios de la Ley 27.802, vigente desde el 6/3/2026.</li><li>Tope del convenio: si tu sueldo supera 1,5 veces el RIPTE (${esc(NORMAS.ripte.periodo)}), te avisamos para que lo revises.</li><li>No incluye adicionales propios de tu convenio, multas ni reclamos judiciales, y no reemplaza la consulta con un abogado laboralista.</li></ul><p class="small muted">Fuente: <a href="${esc(sourceUrl)}">${esc(sourceName)}</a></p></section>`;
 const faqLd=info=>({'@context':'https://schema.org','@type':'FAQPage',mainEntity:info.faq.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))});
 const caseUrl=c=>(['consumo-defensa','envio-reclamo','vuelo-reclamo'].includes(c.service)?'/reclamos/':'/guias/')+c.path;
 const visibleCases=()=>cases.filter(c=>shown().some(s=>s.slug===c.service));
@@ -677,7 +677,7 @@ function fieldHtml(f,value='',placeholder='') {
   else if(f.type==='number'&&f.key==='plazo') control=`<input name="${f.key}" type="number" min="1" max="30" step="1" value="${esc(value)}" required${ph}>`;
   else if(f.type==='number') {
     const unit=f.unit==='pesos'?'$':f.unit||'';
-    const input=`<input name="${f.key}" type="text" inputmode="decimal" autocomplete="off" maxlength="20" data-num="${f.unit==='pesos'?'money':'qty'}" value="${esc(value)}" required${ph}>`;
+    const input=`<input name="${f.key}" type="text" inputmode="decimal" autocomplete="off" maxlength="20" data-num="${f.unit==='pesos'?'money':'qty'}" value="${esc(value)}" ${f.optional?'data-optional':'required'}${ph}>`;
     control=unit?`<span class="num ${f.unit==='pesos'?'pre':'post'}" data-unit="${esc(unit)}">${input}</span>`:input;
   }
   else control=`<input name="${f.key}" type="${f.type}" ${f.type==='text'?'maxlength="120"':''} value="${esc(value)}" required${ph}>`;
@@ -724,7 +724,15 @@ function summary(lines) {
 const table=(columns,rows)=>`<div class="table"><table><thead><tr>${columns.map(label=>`<th scope="col">${esc(label)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const authFields=`<label>Correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label>Contraseña<input name="password" type="password" minlength="12" maxlength="128" required></label>`;
 // Formulario del servicio: el mismo en la ficha y en las guías (mismos campos, mismos eventos; "origen" registra la página de entrada).
-const serviceForm=(s,origen,defaults,info,cents)=>post(pathFor(s),`<input type="hidden" name="origen" value="${esc(origen)}">`+s.fields.map(f=>fieldHtml(f,defaults[f.key]??'',info.placeholders?.[f.key])).join('')+`<button name="action" value="preview">${info.formCta||(cents?(!isReclamo(s)?'Ver resultado gratis':'Ver vista previa gratis'):'Ver resultado')}</button>`);
+function formFields(s,defaults,info){
+  const render=f=>fieldHtml(f,defaults[f.key]??'',info.placeholders?.[f.key]);
+  const extras=s.fields.filter(f=>f.advanced);
+  return s.fields.filter(f=>!f.advanced).map(render).join('')+(extras.length
+    ? `<details class="helper"><summary>Ajustar con mis recibos y anticipos de aguinaldo (opcional)</summary>
+       <div class="helper-body"><p>Completá solo los importes que conozcas. Si ya cobraste el aguinaldo de este semestre, informalo para no sumarlo dos veces.</p>${extras.map(render).join('')}</div></details>`
+    : '');
+}
+const serviceForm=(s,origen,defaults,info,cents)=>post(pathFor(s),`<input type="hidden" name="origen" value="${esc(origen)}">`+formFields(s,defaults,info)+`<button name="action" value="preview">${info.formCta||(cents?(!isReclamo(s)?'Ver resultado gratis':'Ver vista previa gratis'):'Ver resultado')}</button>`);
 async function route(req,res) {
   const url=new URL(req.url,origin);
   const path=url.pathname;
@@ -1185,6 +1193,21 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       :`<p>${esc(statuses[order.state])}</p>`;
     return show(name,`<h1>${!isReclamo(getService(order.slug))?'Tu informe':'Tu reclamo'}</h1><section class="panel"><p class="muted small">${esc(name)} · Pedido ${esc(order.id)} · ${ars(order.cents)}${order.mode==='test'?' · Ambiente de prueba':''}</p>${body}<p class="muted small">Guardá este enlace: es privado y te da acceso a tu compra.</p></section>${ready?noteBlock(order):''}`);
   }
+  if(method==='GET'&&path==='/admin/revision-liquidaciones'){
+    if(!admin(user)) fail(403,'Acceso restringido.');
+    const anteriores=all(`SELECT id,version,result FROM orders WHERE slug='liquidacion-final'
+      AND mode=? AND internal=0 AND test=0 AND state='ready' AND approved_payment IS NOT NULL
+      AND version IN ('1.0.0','1.1.0','1.2.0') ORDER BY created DESC`,mode);
+    const filas=anteriores.map(o=>{
+      let notas;
+      try { notas=revisarInformeAnterior(JSON.parse(unseal(o.result)).lines); }
+      catch { notas=['Contenido no disponible']; }
+      return [esc(o.id),esc(o.version),esc(notas.join(' · ')||'Sin señales automáticas')];
+    });
+    return show('Revisión de liquidaciones',`<a href="/admin">Volver al panel</a><h1>Liquidaciones anteriores a 1.3.0</h1>
+      <p>Son señales para revisar, no diferencias confirmadas. El cálculo definitivo requiere los recibos originales. Los informes emitidos no se modifican.</p>
+      ${table(['Referencia','Versión','Revisar'],filas)}`);
+  }
   if(method==='GET'&&path==='/admin'){
     if(!admin(user)) return show('Administración',`<h1>Administración</h1><section class="panel">${post('/admin/ingresar',authFields+button('Ingresar'))}</section>`,{status:403});
     const rows=all('SELECT o.*,u.email,d.state delivery FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN deliveries d ON d.order_id=o.id ORDER BY o.created DESC LIMIT 200');
@@ -1214,7 +1237,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     return show('Administración',`<div class="account-bar"><span>Sesión: <b>${esc(user.email)}</b></span>${post('/salir','<button class="link">Cerrar sesión</button>')}</div><h1>Administración</h1>
       <h2>Embudo por servicio (personas)</h2>${periodNav}${table(['Servicio','Visitas','Formulario','Vista previa','Clic en comprar','Confirmación enviada','Inicio de pago','Compra','Visita → compra','Vista previa → pago'],bySlug.map(r=>[esc(r.slug),r.sv,r.ss,r.sp,r.sc,r.st,r.sb,r.sq,rate(r.sq,r.sv),rate(r.sb,r.sp)]))}
       <p class="muted small">Personas: sesiones únicas por día (sin cookie), desde el 26/11/2026. Sin tráfico interno ni pedidos de prueba. Desde el 29/11/2026 tampoco cuentan robots ni rastreadores.</p>
-      ${panelControl(all,since,table,esc,mode)}<h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
+      ${panelControl(all,since,table,esc,mode)}<p><a href="/admin/revision-liquidaciones">Revisar liquidaciones anteriores a 1.3.0</a></p><h2>Embudo por servicio (eventos)</h2>${table(['Servicio','Visitas','Inicios de formulario','Vistas previas','Inicios de pago','Compras','Abandono visita → formulario','Abandono formulario → vista previa','Abandono vista previa → pago','Abandono pago → compra','Visita → compra'],bySlug.map(r=>[esc(r.slug),r.views,r.starts,r.previews,r.checkouts,r.purchases,drop(r.views,r.starts),drop(r.starts,r.previews),drop(r.previews,r.checkouts),drop(r.checkouts,r.purchases),rate(r.purchases,r.views)]))}
       <h2>Canal y servicio</h2>${table(['Canal','Servicio','Visitas','Vistas previas','Inicios de pago','Compras','Visita → compra'],byChannel.map(r=>[esc(r.channel),esc(r.slug),r.views,r.previews,r.checkouts,r.purchases,rate(r.purchases,r.views)]))}
       <h2>Ingresos por servicio y canal (${live?'producción':'prueba'})</h2>${table(['Servicio','Canal','Ventas','Ingresos'],revenue.map(r=>[esc(r.slug),esc(r.channel),r.n,ars(r.cents)]))}
       <p class="muted small">Para el costo por venta, dividí el gasto del período en Google Ads o Meta por las compras de ese canal.</p>

@@ -102,7 +102,11 @@ const refreshToggles = () => {
     const wasHidden = label.hidden;
     label.hidden = !visible;
     for (const input of label.querySelectorAll('input,select')) {
-      input.required = visible;
+      input.required = visible && !input.hasAttribute('data-optional');
+      if(input.hasAttribute('data-optional')){
+        if(!visible) input.value = '';
+        continue;
+      }
       if (!visible) input.value = '0';
       else if (wasHidden && input.value === '0') input.value = '';
     }

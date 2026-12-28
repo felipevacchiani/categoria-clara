@@ -1,7 +1,7 @@
 # STATUS · Categoría Clara
 
 Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra (el historial está en git).
-Última actualización: 2026-12-20
+Última actualización: 2026-12-28
 
 ## En producción
 
@@ -11,12 +11,14 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 
 ## En curso
 
+- Rama codex/liquidacion-antes-de-cobrar, pendiente de publicación. Comparación gratis desde el correo, métricas de retorno y baja del evento publicitario de conversión por visita.
+
 - Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).
 - Google Ads Liquidación bajado a $1.000/día el 20/12 (regla del 19/12).
 
 ## Próximo
 
-- Sin cobrar (96% del tráfico) no compra con ni sin número: definir producto o segmentación para ese grupo.
+- Verificar objetivos de Google Ads y contrastar compras con el panel. Medir solicitudes, retornos y comparaciones después del despliegue.
 
 ## Decisiones vigentes
 

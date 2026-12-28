@@ -431,16 +431,14 @@ Cuando te den el recibo, revisá:
 - Que te paguen dentro de los 4 días hábiles desde el egreso.
 - Que te entreguen el certificado de trabajo dentro de los 30 días.
 
-Si querés comparar importe por importe, tu resultado quedó guardado acá (el informe completo con cada concepto, su cálculo y su base legal cuesta ${ars(price(getService('liquidacion-final')))}):
+Guardamos tu cálculo por 30 días. Cuando cobres, ingresá solo el importe recibido y comparalo gratis con la estimación. El detalle por concepto y el comparador por rubro cuestan ${ars(price(getService('liquidacion-final')))} en un único pago. El enlace es privado, no lo compartas:
 ${origin}/retomar/${token}
 
 Categoría Clara · soporte@categoriaclara.com.ar
 No querés más correos: ${origin}/baja/${token}`;
 const reciboMail2=token=>`Hola. Hace unos días calculaste tu liquidación final en Categoría Clara. ¿Ya te pagaron?
 
-Si ya tenés el recibo, compará lo que te pagaron con lo que te corresponde: con el informe ves cuánto vale cada concepto, cómo se calcula y en qué artículo de la ley se apoya, en una tabla para anotar lo que dice tu recibo y ver qué falta.
-
-Tu resultado quedó guardado, no tenés que cargar nada de nuevo:
+Ingresá el total que recibiste para compararlo gratis con tu estimación. No hace falta volver a cargar las fechas ni el sueldo. Este enlace es privado y vence a los 30 días de guardar tu cálculo:
 ${origin}/retomar/${token}
 
 Este es el último correo que te mandamos por esta consulta.
@@ -1001,7 +999,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         catch {return redirect(res,'/p/'+secret);}
       }
       if(values.action==='recibo'){
-        if(s.slug!=='liquidacion-final'||values.recibo_ok!=='si') fail(422,'Falta aceptar que te escribamos.');
+        if(s.slug!=='liquidacion-final'||values.cobrado!=='no'||values.recibo_ok!=='si') fail(422,'Falta aceptar que te escribamos.');
         limit(req,'recibo',6);
         const email=String(values.email||'').trim().toLowerCase();
         if(!validEmail(email)) fail(422,'Revisá el correo.');
@@ -1028,6 +1026,7 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
       if(total){
         const t=preview.total;
         const detalle=detalleLiquidacion(result.input);
+        if(values.desde_recibo==='si'&&values.cobrado==='si'&&!botNow()) event('recibo_comparado',s.slug,undefined,'correo');
         const version=variante(sessionNow(),detalle.estado);
         if(!botNow()) event('lf_'+detalle.estado+'_'+version,s.slug,undefined,origen);
         if(t.falta) event('preview_falta',s.slug,undefined,origen);
@@ -1035,13 +1034,16 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
         return show(info.title,`<div id="arriba"></div><a href="${path}">← Editar mis datos</a><h1>Tu resultado</h1>${control(detalle,version,preview,result.input,esc)}
         <details class="used"><summary>Datos que usamos</summary><dl class="facts">${datos.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a href="${path}">Editar mis datos</a></details></section>
         <dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+        ${detalle.estado==='pendiente'?`<section class="lf-next"><h2>¿Con cuánto vas a contar?</h2>
+        <p>El informe calcula tu neto estimado y detalla los descuentos y los importes de cada concepto. Cuando cobres, podés comparar tu recibo rubro por rubro con el mismo enlace.</p>
+        <a href="#guardar">Guardar mi cálculo gratis para cuando cobre</a></section>`:''}
         ${quick('cta-first')}
         <section class="offer"><p class="eyebrow dark">Informe completo en PDF</p><h2>Tu total y cada concepto, con su base legal</h2><p>Compará cada importe estimado con el recibo. El PDF explica las fórmulas y la base legal. Después de pagar también podés pegar los conceptos del recibo y revisar las diferencias en pantalla.</p>
         <h3>El informe incluye</h3>${checks(preview.includes)}
         <section class="sample" data-muestra><h3>Una página de ejemplo · datos ficticios</h3>${muestraLiquidacion()}</section>
         <p class="price">${ars(cents)} <span class="muted small">pago único</span></p>${quick()}${trust}</section>
         <section class="panel confirm" id="comprar"><h2>¿Tenés un código de descuento?</h2><dl class="facts"><dt>Informe</dt><dd>${esc(s.name)} · PDF</dd><dt>Incluye</dt><dd>Cada concepto con su importe, cálculo y base legal, y la tabla para tu recibo</dd><dt>Total</dt><dd>${ars(cents)} ARS · pago único${live?'':' (ambiente de prueba)'}</dd><dt>Entrega</dt><dd>Descargás el PDF apenas se acredita el pago. Sin crear cuenta.</dd></dl>${buy}<p class="small"><a href="#arriba">← Volver a mi estimación</a></p></section>
-        ${values.cobrado==='no'?`<section class="panel recibo"><h2>¿Todavía no cobraste?</h2><p>Te mandamos gratis por correo la lista de lo que tiene que figurar en tu recibo, para revisarlo cuando te lo den. En unos días te escribimos una vez más para ver si te pagaron bien.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Mandame la lista gratis</button>')}</section>`: ''}
+        ${values.cobrado==='no'?`<section class="panel recibo" id="guardar"><h2>¿Todavía no cobraste?</h2><p>Te enviamos la lista de conceptos y un enlace privado que dura 30 días. Cuando cobres, ingresá cuánto recibiste y compará el total gratis. En unos días te mandamos un recordatorio.</p>${post(path,hidden+'<label>Tu correo<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label class="consent"><input type="checkbox" name="recibo_ok" value="si" required> Acepto recibir hasta 2 correos sobre mi liquidación. Guardamos tus datos 30 días. <a href="/privacidad">Privacidad</a>.</label><button name="action" value="recibo" class="secondary">Guardar y enviarme el enlace gratis</button>')}</section>`: ''}
         ${encuesta}${alcanceLiquidacion(sourceName,sourceUrl)}`);
       }
       return show(info.title,`<a href="${path}">Editar los datos</a><h1>${!isReclamo(s)?'Tu resultado':'Tu reclamo está listo'}</h1>${preview.headline?`<p class="lead headline">${esc(preview.headline)}</p>`:''}<div class="cta-wrap">${cta}${trust}</div><div class="svc-grid"><section class="panel"><h2>Vista previa</h2><dl class="facts">${preview.facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -1076,13 +1078,14 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
     const sections=landing.sections||[];
     const articleTop=(landing.table==='categorias'?categoriasTable():'')+sections.slice(0,1).map(sec).join('');
     const articleRest=sections.slice(1).map(sec).join('');
+    const guiaCta=({'indemnizacion-por-despido-reforma-laboral-2026':'Calcular mi liquidación por despido gratis','cuanto-me-corresponde-si-renuncio':'Calcular mi liquidación por renuncia gratis'})[landing.path]||'Calculá tu caso en 2 minutos';
     const guideFaq=landing.faq?{faq:landing.faq}:info;
     const description=landing.description||landing.intro;
-    return show(landing.title,`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › ${!isReclamo(s)?'<a href="/guias">Guías</a>':`<a href="${pathFor(s)}">${esc(info.title)}</a>`} › <span>${esc(landing.title)}</span></nav><div class="svc-head"><h1>${esc(landing.title)}</h1><p class="lead">${esc(landing.intro)}</p>${!caso?`<a class="button cta-top" href="#calcular">Calculá tu caso en 2 minutos</a>`:''}</div>${articleTop?`<article class="guide">${articleTop}</article>`:''}${!caso?nextBox(info,s.slug):''}
+    return show(landing.title,`<nav class="crumbs" aria-label="Migas"><a href="/">Inicio</a> › ${!isReclamo(s)?'<a href="/guias">Guías</a>':`<a href="${pathFor(s)}">${esc(info.title)}</a>`} › <span>${esc(landing.title)}</span></nav><div class="svc-head"><h1>${esc(landing.title)}</h1><p class="lead">${esc(landing.intro)}</p>${!caso?`<a class="button cta-top" href="#calcular">${guiaCta}</a>`:''}</div>${articleTop?`<article class="guide">${articleTop}</article>`:''}${!caso?nextBox(info,s.slug):''}
     <div class="svc-grid" id="calcular"><section class="panel"><h2>${caso?'Armá tu reclamo':'Calculá tu caso'}</h2><p class="muted">${caso?'No incluyas DNI ni datos de otras personas: tus datos personales los completás vos en la nota antes de enviarla.':'No te pedimos clave fiscal ni datos personales.'}</p>
     ${serviceForm(s,landing.path,{...defaults,...({'indemnizacion-por-despido-reforma-laboral-2026':{motivo:'sin_causa'},'cuanto-me-corresponde-si-renuncio':{motivo:'renuncia'},'como-saber-si-mi-liquidacion-final-esta-bien':{cobrado:'si'}}[landing.path]||{})},info,cents)}</section>
     <aside class="panel aside">${aside}${cents?`<p class="price">${ars(cents)}</p><p class="muted small">Ves el resultado gratis y pagás solo si querés el informe completo.</p>`:''}</aside></div>
-    ${articleRest?`<article class="guide">${articleRest}</article>`:''}${!caso?'<a class="sticky-cta" href="#calcular">Calculá tu caso en 2 minutos</a>':''}
+    ${articleRest?`<article class="guide">${articleRest}</article>`:''}${!caso?`<a class="sticky-cta" href="#calcular">${guiaCta}</a>`:''}
     ${landing.steps?`<section class="block"><h2>Paso a paso en ARCA</h2><ol class="howto">${landing.steps.map(([t,d])=>`<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>`:''}${stepsHtml(info)}${faqHtml(guideFaq)}${relatedGuides(landing.path,s.slug)}`,{canonical:path,description,jsonld:[articleLd(landing.title,description,path),crumbsLd([['Inicio','/'],...(!isReclamo(s)?[['Guías','/guias']]:[]),[landing.title,path]]),serviceLd(landing.title,description,path,cents),faqLd(guideFaq)]});
   }
   if(method==='POST'&&path==='/eventos/inicio'){
@@ -1260,12 +1263,20 @@ ${post('/cuenta/crear',`<label>Correo<input name="email" type="email" autocomple
   const reciboTok=path.match(/^\/(retomar|baja)\/([a-f0-9]{48})$/);
   if(method==='GET'&&reciboTok){
     const lead=one('SELECT * FROM recibo_leads WHERE token=?',reciboTok[2]);
-    if(!lead) return show('Enlace vencido','<h1>Este enlace ya no está disponible</h1><section class="panel"><p>Guardamos los datos 30 días. Podés volver a calcular en un minuto.</p><a class="button" href="/servicios/liquidacion-final">Ir a la calculadora</a></section>',{status:410});
+    if(!lead||Date.parse(lead.created)<=Date.now()-30*86400000) return show('Enlace vencido','<h1>Este enlace ya no está disponible</h1><section class="panel"><p>Guardamos los datos 30 días. Podés volver a calcular en un minuto.</p><a class="button" href="/servicios/liquidacion-final">Ir a la calculadora</a></section>',{status:410});
     if(reciboTok[1]==='baja'){sql('UPDATE recibo_leads SET unsub=1 WHERE id=?',lead.id);return show('Listo','<h1>No te vamos a escribir más</h1><section class="panel"><p>Te dimos de baja de los correos de esta consulta.</p></section>');}
     const v=JSON.parse(unseal(lead.data).toString());
-    event('recibo_return',lead.slug,undefined,'correo');
-    const inputs=Object.entries(v).map(([k,x])=>`<input type="hidden" name="${esc(k)}" value="${esc(x)}">`).join('');
-    return show('Tu resultado',`<h1>Tu resultado guardado</h1><section class="panel"><p>Tocá el botón para ver tu resultado de nuevo.</p>${post('/servicios/'+lead.slug,inputs+'<button name="action" value="preview">Ver mi resultado</button>').replace('<form ','<form id="retomar" ')}</section>`);
+    if(!botNow()) event('recibo_return',lead.slug,undefined,'correo');
+    const {cobrado,pagado,...datos}=v;
+    const inputs=Object.entries(datos).map(([k,x])=>`<input type="hidden" name="${esc(k)}" value="${esc(x)}">`).join('');
+    const destino='/servicios/'+lead.slug;
+    const comparar=post(destino,inputs+`<input type="hidden" name="desde_recibo" value="si"><input type="hidden" name="cobrado" value="si">
+      <label>¿Cuánto recibiste en mano?<input name="pagado" inputmode="decimal" placeholder="Ej.: 1.250.000" autocomplete="off" required></label>
+      <button name="action" value="preview">Comparar mi pago gratis</button>`);
+    const volver=post(destino,inputs+'<input type="hidden" name="cobrado" value="no"><button class="secondary" name="action" value="preview">Volver a ver mi estimación</button>');
+    return show('Tu resultado',`<h1>Tu liquidación guardada</h1><section class="panel"><h2>¿Ya te pagaron?</h2>
+      <p>Usamos las fechas y el sueldo que cargaste. Ingresá el total neto de la liquidación para compararlo con nuestra estimación.</p>
+      ${comparar}<h2>Si todavía estás esperando</h2>${volver}</section>`);
   }
   if(method==='GET'&&path==='/baja-contacto'){
     const e=String(url.searchParams.get('e')||'').toLowerCase(), t=String(url.searchParams.get('t')||'');

@@ -131,10 +131,9 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
 (() => {
   const PIXEL = '2022960318665094';
   const GADS = 'AW-18594564530';
-  const GADS_VISTA = GADS + '/lZIiCKrrgL8dELKTyqJF'; // acción «Vista de página»
   const KEY = 'cc_px';
   const path = location.pathname;
-  const privatePath = /^\/(p\/|cuenta|mi-facturacion|mis-reclamos|admin|api|arrepentimiento)/.test(path);
+  const privatePath = /^\/(retomar\/|baja\/|p\/|cuenta|mi-facturacion|mis-reclamos|admin|api|arrepentimiento)/.test(path);
   const cleanQuery = [...new URLSearchParams(location.search).keys()].every(k => /^(utm_[a-z]+|fbclid|gclid)$/.test(k));
   const publicPage = !privatePath && cleanQuery && (document.querySelector('link[rel=canonical]') || path.startsWith('/servicios/'));
   const get = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
@@ -158,8 +157,8 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
     const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + GADS;
     document.head.appendChild(g);
     gtag('js', new Date());
+    // Las compras verificadas se importan desde el servidor. Una visita no es una venta.
     gtag('config', GADS);
-    gtag('event', 'conversion', { send_to: GADS_VISTA, value: 1.0, currency: 'ARS' });
     const service = path.match(/^\/servicios\/([a-z0-9-]+)$/)?.[1];
     if (service) fbq('track', 'ViewContent', { content_ids: [service], content_type: 'product' });
     const order = document.querySelector('form[data-price]');
@@ -179,8 +178,6 @@ for (const box of document.querySelectorAll('[data-sum-into]')) {
   });
   document.body.appendChild(bar);
 })();
-// Enlace del correo «¿Ya te pagaron?»: vuelve a mostrar el resultado guardado sin cargar nada.
-document.getElementById('retomar')?.requestSubmit?.();
 
 // La selección cambia el mismo formulario para conservar las fechas ya ingresadas.
 document.querySelectorAll('[data-cobro]').forEach(a=>a.addEventListener('click',e=>{

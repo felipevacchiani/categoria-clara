@@ -1,17 +1,17 @@
 # STATUS · Categoría Clara
 
 Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra (el historial está en git).
-Última actualización: 2026-12-28
+Última actualización: 2027-01-01
 
 ## En producción
 
 - Visibles: MonotributoCheck, Liquidación final, Aguinaldo, Ganancias Claro, Mi facturación.
 - Liquidación Final 1.3.1 publicada y a la venta (PR #11, 67a300a): SAC ya cobrado, mínimo histórico del art. 245 y recordatorios por versión. Pago en un clic, comparación desde el correo y panel de revisión histórica.
+- Liquidación final no acepta 0 como aguinaldo cobrado. Solo valida el dato, no cambia fórmulas: sigue en 1.3.1 y no requiere reaprobación.
 - Campañas de Google Ads y Meta Ads activas desde el 24/11/2026.
 
 ## En curso
 
-- Aguinaldo cobrado en 0 (rama claude/sac-cobrado-cero): el formulario no acepta 0 como aguinaldo cobrado. Solo valida el dato, no cambia fórmulas: sigue en 1.3.1 y no requiere reaprobación.
 - Al subir de versión un servicio: respaldar release.json, aprobar la versión nueva justo antes de integrar y no reiniciar en el medio. El proceso mantiene la configuración en memoria. Si queda corriendo el código anterior, restaurar la configuración anterior.
 - Los 11 informes anteriores revisados requieren recibos y anticipos para validar el SAC.
 

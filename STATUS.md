@@ -15,6 +15,7 @@ Estado vivo del proyecto. Máximo unas 40 líneas: lo viejo se resume o se borra
 - Al subir de versión un servicio: respaldar release.json, aprobar la versión nueva justo antes de integrar y no reiniciar en el medio. El proceso mantiene la configuración en memoria. Si queda corriendo el código anterior, restaurar la configuración anterior.
 - Los 11 informes anteriores revisados requieren recibos y anticipos para validar el SAC.
 
+- Liquidación final, sin cobrar: todos ven la versión de conceptos (A); se apagó la del total aproximado (B). Comparar ventas a los 14 días.
 - Medir clic en comprar → inicio de pago tras el pago en un clic (antes 28 → 11 en 30 días).
 - Google Ads Liquidación bajado a $1.000/día el 20/12 (regla del 19/12).
 

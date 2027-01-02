@@ -4,7 +4,8 @@ export const portada=`<div class="lf-options">
 <a href="${ruta}?cobrado=no#calcular" data-cobro="no"><strong>Todavía no cobré</strong>Ver qué me corresponde →</a>
 <a href="${ruta}?cobrado=si#calcular" data-cobro="si"><strong>Ya me pagaron</strong>Comparar con lo que recibí →</a></div>
 <p class="small">Cálculo automático y orientativo. No incluye una revisión profesional individual. <a href="mailto:soporte@categoriaclara.com.ar">Consultá a soporte</a> · <a href="/estudios">Para estudios</a></p>`;
-export const variante=(session,estado)=>estado==='pendiente'&&parseInt(session?.slice(0,2),16)<128?'B':'A';
+// La versión B (total aproximado gratis) quedó apagada: todas las sesiones ven la A. El panel conserva el historial de B.
+export const variante=()=>'A';
 export function control(d,v,preview,input,esc){
   const mensaje={
     a_favor:preview.headline,

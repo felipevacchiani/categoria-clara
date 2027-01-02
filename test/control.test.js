@@ -4,11 +4,11 @@ import {detalleLiquidacion} from '../laboral.js';
 import {control,variante,senal,comparador} from '../control.js';
 import {pesos,sugerencias} from '../public/comparar.js';
 const caso={motivo:'renuncia', ingreso:'2023-01-01', egreso:'2026-11-01', sueldo:1500000, variable:'no', tomadas:0,cobrado:'no',promVariable:0,promOcasional:0,mejorVariable:0};
-test('Cuatro tipos de resultado, margen y dos variantes sin cobrar',()=>{
+test('Cuatro tipos de resultado, margen y versión única sin cobrar',()=>{
  const d=detalleLiquidacion(caso);
  assert.equal(d.estado,'pendiente');
  assert.ok(d.neto>0);
- assert.equal(variante('00','pendiente'),'B');
+ assert.equal(variante('00','pendiente'),'A'); // versión B apagada
  assert.equal(variante('fe','pendiente'),'A');
  assert.match(control(d,'B',{},caso,String),/aproximadamente/);
  assert.doesNotMatch(control(d,'A',{},caso,String),/total-amount/);
